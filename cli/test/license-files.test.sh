@@ -6,7 +6,7 @@ ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 version="$(sed -n 's/^version=//p' "$ROOT/gradle.properties")"
 jar="$ROOT/cli/build/libs/idea-format.jar"
 archive="$ROOT/cli/build/distributions/idea-format-$version.tar.gz"
-vsix="$ROOT/vscode-extension/intellij-formatter-$version.vsix"
+vsix="$ROOT/vscode-extension/idea-format-$version.vsix"
 for artifact in "$jar" "$archive" "$vsix"; do
     [[ -f "$artifact" ]] || { echo "FAIL - $artifact is missing; build first: ./gradlew build" >&2; exit 1; }
 done

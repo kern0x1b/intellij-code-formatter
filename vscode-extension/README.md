@@ -1,4 +1,4 @@
-# IntelliJ Code Formatter for VS Code
+# idea-format for VS Code
 
 Format code with IntelliJ IDEA's own formatter, without IDE. Your `.editorconfig` (including `ij_*` keys) and
 IntelliJ code style give the result IntelliJ would write.
@@ -21,7 +21,7 @@ From a `.vsix` (GitHub releases, or built with `./gradlew build` in the
 [repository](https://github.com/kern0x1b/intellij-code-formatter)):
 
 ```bash
-code --install-extension intellij-formatter-<version>.vsix
+code --install-extension idea-format-<version>.vsix
 ```
 
 ## Usage

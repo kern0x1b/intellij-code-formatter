@@ -52,7 +52,7 @@ jobs:
              "cli/build/distributions/idea-format-$version.tar.gz.sha256" \
              cli/build/distributions/idea-format.rb \
              cli/build/libs/idea-format.jar \
-             "vscode-extension/intellij-formatter-$version.vsix" dist/
+             "vscode-extension/idea-format-$version.vsix" dist/
       - uses: actions/upload-artifact@v4
         with:
           name: release-files

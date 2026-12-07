@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [2026.3.5] - 2026-12-07
+
+The engine stays IntelliJ IDEA 2026.3.1 (build 263.8311.190).
+
+### Changed
+- The extension is shown as idea-format. Its Marketplace id (`OleksandrHavrysh.intellij-formatter`) and its settings keys are unchanged; the .vsix is named `idea-format-<version>.vsix`.
+
 ## [2026.3.4] - 2026-12-06
 
 The engine stays IntelliJ IDEA 2026.3.1 (build 263.8311.190).

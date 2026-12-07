@@ -1,5 +1,5 @@
 // VS Code extension: compiles the TypeScript, bundles the formatter jar built by :cli and packs the .vsix.
-//   ./gradlew :vscode-extension:build    -> vscode-extension/intellij-formatter-<version>.vsix
+//   ./gradlew :vscode-extension:build    -> vscode-extension/idea-format-<version>.vsix
 plugins {
     base
     `jvm-toolchains`
@@ -79,12 +79,12 @@ val vsix = tasks.register<Exec>("vsix") {
     description = "Packs the extension as .vsix"
     dependsOn(compile, bundleFormatter, bundleLicense)
     workingDir = extensionDir.asFile
-    commandLine("npm", "run", "package")
+    commandLine("npm", "run", "package", "--", "--out", "idea-format-${project.version}.vsix")
     inputs.dir(extensionDir.dir("out"))
     inputs.dir(extensionDir.dir("formatter"))
     inputs.files(licenseFiles.map { extensionDir.file(it) })
     inputs.files(extensionDir.file("package.json"), extensionDir.file("README.md"), extensionDir.file("CHANGELOG.md"))
-    outputs.file(extensionDir.file("intellij-formatter-${project.version}.vsix"))
+    outputs.file(extensionDir.file("idea-format-${project.version}.vsix"))
 }
 
 tasks.named("assemble") { dependsOn(vsix) }
