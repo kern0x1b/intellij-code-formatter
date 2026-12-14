@@ -18,7 +18,7 @@ cd intellij-code-formatter
 ```
 
 Gradle 8.5 must run on JDK 17-21 (it cannot run on 25); the build fetches the JDK 25 it needs by itself. Also needed:
-Node.js 20+ with npm for the extension, and `bash` and `jq` for the hook tests. The first build downloads the IntelliJ platform modules from the JetBrains Maven repository;
+Node.js 20+ with npm for the extension, and `bash` for the hook tests. The first build downloads the IntelliJ platform modules from the JetBrains Maven repository;
 no IDE is installed.
 
 `./gradlew test` also runs the extension in a real VS Code (`:vscode-extension:integrationTest`): the first run

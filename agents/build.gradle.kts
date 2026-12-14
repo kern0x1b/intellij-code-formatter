@@ -8,7 +8,7 @@ tasks.register<Exec>("test") {
     description = "Runs the shell tests of the agent hooks"
     dependsOn(":cli:fatJar")
     workingDir = rootProject.projectDir
-    commandLine("bash", "agents/test/format-on-edit.test.sh")
+    commandLine("bash", "agents/test/hooks.test.sh")
     // the hooks run the formatter on the JDK 25 of the build toolchain, wherever the machine keeps it
     val toolchainJavaHome = project(":cli").extensions.getByType<JavaToolchainService>()
         .launcherFor { languageVersion.set(JavaLanguageVersion.of(25)) }

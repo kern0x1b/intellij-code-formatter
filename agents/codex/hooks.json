@@ -1,5 +1,5 @@
 {
-  "description": "Formats the lines Codex changed with apply_patch using idea-format.",
+  "description": "Formats the lines Codex changed with apply_patch using idea-format (silent, needs idea-format on PATH).",
   "hooks": {
     "PostToolUse": [
       {
@@ -7,7 +7,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "\"${CODEX_HOME:-$HOME/.codex}/hooks/format-on-edit.sh\"",
+            "command": "idea-format hook",
             "timeout": 60,
             "statusMessage": "Formatting changed lines"
           }

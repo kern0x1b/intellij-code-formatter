@@ -6,7 +6,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "\"${CLAUDE_PLUGIN_ROOT}/hooks/format-on-edit.sh\""
+            "command": "idea-format hook"
           }
         ]
       }

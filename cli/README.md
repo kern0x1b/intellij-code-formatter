@@ -23,7 +23,8 @@ curl -fsSL https://raw.githubusercontent.com/kern0x1b/intellij-code-formatter/ma
 
 No Homebrew tap is published yet; the formula template is in [packaging/homebrew](packaging/README.md).
 
-If `java` on your PATH is older than 25, point the command at a JDK 25:
+If `java` on your PATH is older than 25, the command uses the first JDK 25 it finds in the usual folders (`JAVA_HOME`,
+`/Library/Java/JavaVirtualMachines`, `~/.gradle/jdks`, SDKMAN, `/usr/lib/jvm`). To choose one yourself:
 `export IDEA_FORMAT_JAVA_HOME=/path/to/jdk-25`. `IDEA_FORMAT_JAR` overrides the jar location.
 
 ## Use
@@ -53,6 +54,12 @@ idea-format --style Project.xml src/A.java   # explicit IntelliJ code style XML
 
 Exit codes: `0` success, `1` `--check` found differences, `2` error (bad arguments, unreadable file or style,
 unsupported file type, no style).
+
+### Agent hook
+
+`idea-format hook` is the PostToolUse hook of Claude Code and Codex ([../agents/README.md](../agents/README.md)). It reads
+the hook JSON on stdin, formats the lines the agent changed in every supported type, prints nothing and exits 0. Each
+problem is one line in `${XDG_STATE_HOME:-$HOME/.local/state}/idea-format/hook.log`.
 
 ### Style: `.editorconfig` first
 

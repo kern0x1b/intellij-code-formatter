@@ -1,6 +1,7 @@
 package io.github.kern0x1b.ideaformat;
 
 import io.github.kern0x1b.ideaformat.cli.FormatterCli;
+import io.github.kern0x1b.ideaformat.cli.HookCommand;
 
 import java.io.BufferedReader;
 import java.io.PrintStream;
@@ -39,6 +40,9 @@ public final class IdeaFormat {
             printUsage(err);
             return FormatterCli.EXIT_ERROR;
         }
+        if (args.length == 1 && args[0].equals("hook")) {
+            return HookCommand.run(stdin, HookCommand.defaultLogFile());
+        }
         for (var arg : args) {
             if (arg.equals("--")) {
                 break;
@@ -66,6 +70,7 @@ public final class IdeaFormat {
         out.println("USAGE:");
         out.println("    idea-format [OPTIONS] <file[:start-end[,start-end]]>...");
         out.println("    git diff --relative -U0 | idea-format --check --diff");
+        out.println("    idea-format hook                    PostToolUse hook (see below)");
         out.println();
         out.println("Several files are formatted in one run. A file may carry 1-based line ranges");
         out.println("(Foo.java:10-20,30-35); only those lines are formatted.");
@@ -96,6 +101,11 @@ public final class IdeaFormat {
         out.println();
         out.println("SUPPORTED LANGUAGES:");
         out.println("    Java, XML, HTML, JSON, YAML, Properties");
+        out.println();
+        out.println("HOOK:");
+        out.println("    Reads the PostToolUse JSON of Claude Code or Codex on stdin and formats the lines the agent");
+        out.println("    changed. Silent: no output, exit code 0. Problems go to");
+        out.println("    ${XDG_STATE_HOME:-$HOME/.local/state}/idea-format/hook.log, one line each.");
         out.println();
         out.println("NOTES:");
         out.println("    - Requires Java 25 or later");

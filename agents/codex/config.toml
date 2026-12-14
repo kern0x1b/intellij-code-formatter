@@ -6,6 +6,6 @@ matcher = "^apply_patch$"
 
 [[hooks.PostToolUse.hooks]]
 type = "command"
-command = '"${CODEX_HOME:-$HOME/.codex}/hooks/format-on-edit.sh"'
+command = "idea-format hook"
 timeout = 60
 statusMessage = "Formatting changed lines"

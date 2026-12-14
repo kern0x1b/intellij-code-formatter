@@ -7,13 +7,28 @@
 #
 # Jar lookup: $IDEA_FORMAT_JAR, then idea-format.jar next to this script's directory
 # (an installed copy: <prefix>/libexec/idea-format.jar), then build/libs/idea-format.jar of a source checkout.
-# Java 25 or newer: $IDEA_FORMAT_JAVA_HOME if set, otherwise `java` from PATH.
+# Java 25 or newer: $IDEA_FORMAT_JAVA_HOME if set, otherwise `java` from PATH. If that is older, the first JDK 25+
+# in the usual folders is used (JAVA_HOME, Library/Java, Gradle, SDKMAN, /usr/lib/jvm).
 #
 # Exit codes: 0 formatted/clean, 1 --check found differences, 2 an error (so a broken setup is never "differences").
+# The hook (`idea-format hook`) is silent by contract: its failures go to the hook log and exit 0, see HookCommand.
 #
 # Keep the JVM flags in sync with runtimeJvmFlags in build.gradle.kts and vscode-extension/src/formatterProcess.ts.
 
 set -e
+
+IS_HOOK=false
+[[ "${1:-}" == hook ]] && IS_HOOK=true
+
+fail() {
+    if [[ "$IS_HOOK" == true ]]; then
+        local state_dir="${XDG_STATE_HOME:-$HOME/.local/state}/idea-format"
+        mkdir -p "$state_dir" 2>/dev/null && printf '%s %s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$1" >>"$state_dir/hook.log" 2>/dev/null || true
+        exit 0
+    fi
+    echo "$1" >&2
+    exit 2
+}
 
 # Follow symlinks to the real script, so that the jar is found next to it
 SCRIPT_SOURCE="${BASH_SOURCE[0]}"
@@ -36,9 +51,35 @@ fi
 
 # Check if JAR exists
 if [[ -z "$JAR_PATH" || ! -f "$JAR_PATH" ]]; then
-    echo "Error: idea-format.jar not found (set IDEA_FORMAT_JAR, or build it: ./gradlew :cli:fatJar)." >&2
-    exit 2
+    fail "Error: idea-format.jar not found (set IDEA_FORMAT_JAR, or build it: ./gradlew :cli:fatJar)."
 fi
+
+# The major version of a java binary, empty when it cannot tell
+java_major() {
+    "$1" -version 2>&1 | grep -m1 ' version "' | cut -d'"' -f2 | sed 's/[^0-9].*//' || true
+}
+
+# The home of the first JDK 25+ found; the usual places in the order the hook has always searched them
+find_jdk25() {
+    local candidate major path_java path_home=""
+    if path_java="$(command -v java 2>/dev/null)"; then
+        path_home="$(dirname "$(dirname "$(readlink -f "$path_java" 2>/dev/null || echo "$path_java")")")"
+    fi
+    for candidate in "${IDEA_FORMAT_JAVA_HOME:-}" "${JAVA_HOME:-}" "$path_home" \
+        /Library/Java/JavaVirtualMachines/*/Contents/Home \
+        "$HOME"/Library/Java/JavaVirtualMachines/*/Contents/Home \
+        "$HOME"/.gradle/jdks/*/*/Contents/Home "$HOME"/.gradle/jdks/*/* \
+        "$HOME"/.sdkman/candidates/java/* \
+        /usr/lib/jvm/*; do
+        [[ -n "$candidate" && -x "$candidate/bin/java" ]] || continue
+        major=$(java_major "$candidate/bin/java")
+        if [[ "$major" =~ ^[0-9]+$ && "$major" -ge 25 ]]; then
+            echo "$candidate"
+            return 0
+        fi
+    done
+    return 1
+}
 
 # Check Java version
 JAVA_BIN=java
@@ -46,14 +87,13 @@ if [[ -n "${IDEA_FORMAT_JAVA_HOME:-}" ]]; then
     JAVA_BIN="$IDEA_FORMAT_JAVA_HOME/bin/java"
 fi
 if ! command -v "$JAVA_BIN" &> /dev/null; then
-    echo "Error: Java not found. Install Java 25 or later, or set IDEA_FORMAT_JAVA_HOME." >&2
-    exit 2
+    fail "Error: Java not found. Install Java 25 or later, or set IDEA_FORMAT_JAVA_HOME."
 fi
 
-JAVA_VERSION=$("$JAVA_BIN" -version 2>&1 | grep -m1 ' version "' | cut -d'"' -f2 | sed 's/[^0-9].*//')
+JAVA_VERSION=$(java_major "$JAVA_BIN")
 if [[ ! "$JAVA_VERSION" =~ ^[0-9]+$ || "$JAVA_VERSION" -lt 25 ]]; then
-    echo "Error: Java 25 or later required. Found: ${JAVA_VERSION:-unknown}" >&2
-    exit 2
+    JAVA_HOME_25=$(find_jdk25) || fail "Error: Java 25 or later required. Found: ${JAVA_VERSION:-unknown}, and no JDK 25 in the usual folders (set IDEA_FORMAT_JAVA_HOME)."
+    JAVA_BIN="$JAVA_HOME_25/bin/java"
 fi
 
 # Run the formatter with required JVM options

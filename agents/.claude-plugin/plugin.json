@@ -1,7 +1,7 @@
 {
   "name": "idea-format",
   "version": "2026.3.5",
-  "description": "Formats the lines Claude just changed in a Java file with the IntelliJ IDEA formatter, using the .editorconfig of the project.",
+  "description": "Formats the lines Claude just changed with the IntelliJ IDEA formatter, using the .editorconfig of the project. Silent; problems go to the hook log.",
   "author": { "name": "kern0x1b", "url": "https://github.com/kern0x1b" },
   "homepage": "https://github.com/kern0x1b/intellij-code-formatter/tree/main/agents",
   "repository": "https://github.com/kern0x1b/intellij-code-formatter",
