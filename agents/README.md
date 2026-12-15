@@ -4,8 +4,8 @@ AI agents write code that is almost formatted. These integrations run `idea-form
 changed, using the project's `.editorconfig`, so the agent's edits come out as IntelliJ would write them and the
 rest of the file is not touched.
 
-All of them need the `idea-format` command on `PATH` and a JDK 25 (the command finds one itself): see
-[../cli/README.md](../cli/README.md).
+All of them need the `idea-format` command on `PATH`, see [../cli/README.md](../cli/README.md): the native
+executable needs nothing else, the jar's command a JDK 25 (`JAVA_HOME`, or `java` on `PATH`).
 
 | Integration | Where |
 |---|---|
@@ -22,7 +22,7 @@ Both agents run `idea-format hook`, a subcommand of the CLI. It reads the PostTo
 - a new or untracked file: formats all of it;
 - a file type the formatter does not support, or no change against `HEAD`: does nothing.
 
-Every supported type is formatted: Java, XML, HTML, JSON, YAML and `.properties` (the list of the CLI).
+Every supported type is formatted: Java, Kotlin, XML, HTML, JSON, YAML and `.properties` (`idea-format --help` lists them).
 
 The style is the `.editorconfig` found from the file. A file without a matching section is **skipped**, never formatted
 with IntelliJ's defaults.

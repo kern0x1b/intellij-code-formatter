@@ -133,14 +133,14 @@ class CliOptionsTest {
     @Test
     @DisplayName("--help and -h print the help and exit 0")
     void helpIsPrinted() {
-        for (var option : new String[] {"--help", "-h"}) {
+        for (var option : new String[]{"--help", "-h"}) {
             stdout.reset();
 
             assertEquals(0, run(option), option);
 
             var help = stdout.toString();
             assertTrue(help.startsWith("idea-format " + VERSION + " - IntelliJ IDEA Code Formatter" + NL), help);
-            for (var documented : new String[] {"--check", "--diff", "-s, --style <path>", "--no-editorconfig",
+            for (var documented : new String[]{"--check", "--diff", "-s, --style <path>", "--no-editorconfig",
                     "--editorconfig-for <path>", "--default-style", "--lines <start:end>", "--verbose", "--  ",
                     "-h, --help", "-v, --version", "EXIT CODES:"}) {
                 assertTrue(help.contains(documented), documented + " missing in " + help);
@@ -152,7 +152,7 @@ class CliOptionsTest {
     @Test
     @DisplayName("--version and -v print the version and exit 0")
     void versionIsPrinted() {
-        for (var option : new String[] {"--version", "-v"}) {
+        for (var option : new String[]{"--version", "-v"}) {
             stdout.reset();
 
             assertEquals(0, run(option), option);
@@ -185,7 +185,7 @@ class CliOptionsTest {
     @Test
     @DisplayName("an option that needs a value and is last on the line says so")
     void missingValueIsReported() {
-        for (var option : new String[] {"--style", "-s", "--lines", "--editorconfig-for"}) {
+        for (var option : new String[]{"--style", "-s", "--lines", "--editorconfig-for"}) {
             stderr.reset();
 
             assertEquals(2, run(option), option);

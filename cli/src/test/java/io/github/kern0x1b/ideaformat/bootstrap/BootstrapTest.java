@@ -10,11 +10,12 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 class BootstrapTest {
 
     @Test
-    @DisplayName("the registry keys the Java formatter reads are set, not silently missing")
+    @DisplayName("the registry keys the module descriptors declare are set, with their default values")
     void registryKeysAreSet() {
         FormatterBootstrap.initialize();
 
-        // Registry.is(String) throws MissingResourceException for a key nobody registered
-        assertFalse(Registry.is("java.formatter.chained.calls.pre212.compatibility"));
+        // read by the Kotlin formatter, declared in intellij.kotlin.formatter.minimal.xml with defaultValue="false";
+        // Registry.is(String) throws MissingResourceException for a key nobody declared
+        assertFalse(Registry.is("kotlin.formatter.allowTrailingCommaOnCallSite"));
     }
 }

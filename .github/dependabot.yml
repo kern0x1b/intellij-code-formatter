@@ -1,0 +1,17 @@
+# Version updates of the build: Gradle (gradle/libs.versions.toml, the wrapper) and the extension's npm packages.
+# The IntelliJ platform modules are left out: an IntelliJ upgrade is a deliberate change (see cli/README.md).
+version: 2
+updates:
+  - package-ecosystem: gradle
+    directory: /
+    schedule:
+      interval: monthly
+    ignore:
+      - dependency-name: "com.jetbrains.intellij.*:*"
+  - package-ecosystem: npm
+    directory: /vscode-extension
+    schedule:
+      interval: monthly
+    groups:
+      dev-dependencies:
+        dependency-type: development

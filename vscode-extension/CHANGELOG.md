@@ -3,9 +3,18 @@
 All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
-and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+and the version is that of the IntelliJ IDEA release the formatter runs (`2026.3` is build 263) with a patch number
+of its own.
 
 ## [Unreleased]
+
+### Added
+- Kotlin (`.kt`, `.kts`) files, when another extension provides the `kotlin` language.
+
+### Changed
+- Only the changed lines are replaced, so the cursor, folding and undo history outside them stay.
+- A formatter run stops when VS Code cancels it (for example when the document is edited meanwhile).
+- HTML is formatted by IntelliJ's HTML rules (see the formatter changelog).
 
 ## [2026.3.5] - 2026-12-07
 
@@ -84,3 +93,12 @@ The engine stays IntelliJ IDEA 2026.3.1.
 
 ### Added
 - Initial release with IntelliJ 2025.3.1 formatting engine support.
+
+[Unreleased]: https://github.com/kern0x1b/intellij-code-formatter/compare/v2026.3.5...HEAD
+[2026.3.5]: https://github.com/kern0x1b/intellij-code-formatter/compare/v2026.3.4...v2026.3.5
+[2026.3.4]: https://github.com/kern0x1b/intellij-code-formatter/compare/v2026.3.3...v2026.3.4
+[2026.3.3]: https://github.com/kern0x1b/intellij-code-formatter/compare/v2026.3.2...v2026.3.3
+[2026.3.2]: https://github.com/kern0x1b/intellij-code-formatter/compare/v2026.3.1...v2026.3.2
+[2026.3.1]: https://github.com/kern0x1b/intellij-code-formatter/compare/v2025.3.2...v2026.3.1
+[2025.3.2]: https://github.com/kern0x1b/intellij-code-formatter/compare/v2025.3.1...v2025.3.2
+[2025.3.1]: https://github.com/kern0x1b/intellij-code-formatter/releases/tag/v2025.3.1

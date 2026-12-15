@@ -2,6 +2,7 @@ package io.github.kern0x1b.ideaformat;
 
 import io.github.kern0x1b.ideaformat.cli.FormatterCli;
 import io.github.kern0x1b.ideaformat.cli.HookCommand;
+import io.github.kern0x1b.ideaformat.core.SupportedLanguage;
 
 import java.io.BufferedReader;
 import java.io.PrintStream;
@@ -11,21 +12,19 @@ import java.io.PrintStream;
  */
 public final class IdeaFormat {
 
-    /** The IntelliJ build the jar was made from, written into the manifest by the build. */
-    private static final String VERSION = String.valueOf(
-            IdeaFormat.class.getPackage().getImplementationVersion());
-
-    private IdeaFormat() {
-        // Application entry point - prevent instantiation
-    }
-
     /**
      * Main entry point for the command-line formatter.
      *
      * @param args command-line arguments
      */
     public static void main(String[] args) {
-        System.exit(run(args, VERSION, System.out, System.err, FormatterCli.standardInput()));
+        System.exit(run(args, version(), System.out, System.err, FormatterCli.standardInput()));
+    }
+
+    /** The version and the IntelliJ build, for example {@code 2026.3.5 (IntelliJ 263.8311.190)}. */
+    static String version() {
+        var build = BuildInfo.read();
+        return build.version() + " (IntelliJ " + build.intellijBuild() + ")";
     }
 
     /**
@@ -99,8 +98,10 @@ public final class IdeaFormat {
         out.println("EXIT CODES:");
         out.println("    0  done / nothing differs    1  --check found differences    2  error");
         out.println();
-        out.println("SUPPORTED LANGUAGES:");
-        out.println("    Java, XML, HTML, JSON, YAML, Properties");
+        out.println("SUPPORTED FILES:");
+        for (var language : SupportedLanguage.values()) {
+            out.printf("    %-11s %s%n", language.fileType().getDisplayName(), "." + String.join(", .", language.extensions()));
+        }
         out.println();
         out.println("HOOK:");
         out.println("    Reads the PostToolUse JSON of Claude Code or Codex on stdin and formats the lines the agent");
@@ -108,6 +109,6 @@ public final class IdeaFormat {
         out.println("    ${XDG_STATE_HOME:-$HOME/.local/state}/idea-format/hook.log, one line each.");
         out.println();
         out.println("NOTES:");
-        out.println("    - Requires Java 25 or later");
+        out.println("    - The jar requires Java 25 or later; the native executable needs no Java");
     }
 }

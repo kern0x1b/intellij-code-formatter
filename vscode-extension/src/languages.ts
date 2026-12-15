@@ -1,6 +1,7 @@
 /** VS Code language ids the formatter handles, with the file extension its CLI needs to pick the language. */
 export const FILE_EXTENSION_BY_LANGUAGE: Readonly<Record<string, string>> = {
     java: '.java',
+    kotlin: '.kt',
     xml: '.xml',
     html: '.html',
     json: '.json',

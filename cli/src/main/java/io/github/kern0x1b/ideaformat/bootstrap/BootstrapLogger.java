@@ -44,6 +44,20 @@ public class BootstrapLogger {
     }
 
     /**
+     * Logs a debug message with the stack trace of a failure, when debug logging is enabled.
+     *
+     * @param component the component name
+     * @param message   the debug message
+     * @param throwable the failure
+     */
+    public static void debug(String component, String message, Throwable throwable) {
+        if (DEBUG_ENABLED) {
+            log("DEBUG", component, message);
+            throwable.printStackTrace(OUT);
+        }
+    }
+
+    /**
      * Logs a warning message. Always printed to stderr.
      *
      * @param component the component name

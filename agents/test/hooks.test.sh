@@ -1,14 +1,13 @@
 #!/usr/bin/env bash
 # Tests of the agent hook (`idea-format hook`, Claude Code and Codex payloads) and git/pre-commit against the real
-# formatter (cli/build/libs/idea-format.jar, through the cli/scripts/idea-format launcher).
-# Usage: agents/test/hooks.test.sh   (build the jar first: ./gradlew :cli:fatJar)
+# command built by `./gradlew :cli:installDist`.
+#   agents/test/hooks.test.sh <path to bin/idea-format>
 set -u
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
-LAUNCHER="$ROOT/cli/scripts/idea-format"
+LAUNCHER="$1"
 PRE_COMMIT="$ROOT/agents/git/pre-commit"
 export IDEA_FORMAT_BIN="$LAUNCHER"
-[[ -f "$ROOT/cli/build/libs/idea-format.jar" ]] || { echo "build the jar first: ./gradlew :cli:fatJar" >&2; exit 1; }
 
 WORK="$(mktemp -d)"
 trap 'rm -rf "$WORK"' EXIT
@@ -138,25 +137,6 @@ run_hook 'not json'
 expect "garbage on stdin: silent, exit 0" silent
 expect "garbage on stdin: logged" logged "cannot parse hook JSON"
 
-# The launcher also looks in the system JDK folders; the no-JDK case needs a machine without a JDK 25 there.
-system_jdk25=""
-for candidate in /Library/Java/JavaVirtualMachines/*/Contents/Home /usr/lib/jvm/*; do
-    [[ -x "$candidate/bin/java" ]] || continue
-    major=$("$candidate/bin/java" -version 2>&1 | grep -m1 ' version "' | cut -d'"' -f2 | cut -d. -f1)
-    [[ "$major" =~ ^[0-9]+$ && "$major" -ge 25 ]] && { system_jdk25="$candidate"; break; }
-done
-if [[ -n "$system_jdk25" ]]; then
-    echo "skip - no JDK 25: this machine has one in a system folder ($system_jdk25)"
-else
-    use_state nojdk
-    printf '{"cwd":"%s","tool_input":{"file_path":"%s/Q.java"}}' "$repo" "$repo" | \
-        IDEA_FORMAT_JAVA_HOME=/nonexistent JAVA_HOME=/nonexistent PATH=/usr/bin:/bin HOME="$WORK/home" XDG_STATE_HOME="$STATE" \
-        "$LAUNCHER" hook >"$WORK/stdout" 2>"$WORK/stderr"
-    status=$?
-    expect "no JDK 25: silent, exit 0" silent
-    expect "no JDK 25: the log names IDEA_FORMAT_JAVA_HOME" logged "IDEA_FORMAT_JAVA_HOME"
-fi
-
 # 8. git pre-commit: checks only the staged changed lines
 use_state precommit
 repo=$(new_repo precommit)
@@ -201,16 +181,7 @@ git -C "$repo" add A.java
 (cd "$repo" && IDEA_FORMAT_BIN=/nonexistent "$PRE_COMMIT") 2>/dev/null
 expect "pre-commit: unusable formatter exits 2" test "$?" -eq 2
 
-# 12. idea-format itself: a broken setup is exit 2, never 1 ("--check found differences")
-IDEA_FORMAT_JAR=/nonexistent "$LAUNCHER" --help >/dev/null 2>&1
-expect "idea-format: missing jar exits 2" test "$?" -eq 2
-IDEA_FORMAT_JAVA_HOME=/nonexistent IDEA_FORMAT_JAR="$0" "$LAUNCHER" --help >/dev/null 2>&1
-expect "idea-format: missing Java exits 2" test "$?" -eq 2
-ln -s "$LAUNCHER" "$WORK/idea-format-link"
-err=$(IDEA_FORMAT_JAVA_HOME=/nonexistent "$WORK/idea-format-link" --help 2>&1)
-expect "idea-format: a symlink to the script finds its jar" grep -q "Java not found" <<<"$err"
-
-# 13. Codex "Move to": only the lines the patch changed in the moved file are formatted
+# 12. Codex "Move to": only the lines the patch changed in the moved file are formatted
 use_state moved
 repo=$(new_repo moved)
 printf 'class Old {\n    int  a ;\n    int  b ;\n}\n' >"$repo/Old.java"
@@ -222,7 +193,7 @@ run_hook "$(codex_patch "$repo" "$patch")"
 expect "move: silent, exit 0" silent
 expect "move: changed line formatted, untouched line left alone" file_is "$repo/New.java" $'class Old {\n    int  a ;\n    int b2;\n}\n'
 
-# 14. Codex "Move to" out of a directory that no longer exists after the move
+# 13. Codex "Move to" out of a directory that no longer exists after the move
 use_state moved-dir
 repo=$(new_repo moved-dir)
 mkdir "$repo/sub"

@@ -7,7 +7,7 @@
 # Fix:       git diff -U0 --cached | idea-format --diff && git add -p
 # Limits: the lines are taken from the staged diff and the files are read from the working tree, so with
 # partial staging (git add -p) the check applies to the working-tree lines; a renamed file counts as new.
-# Needs idea-format on PATH (or IDEA_FORMAT_BIN) and a JDK 25 (IDEA_FORMAT_JAVA_HOME or java on PATH).
+# Needs idea-format on PATH (or IDEA_FORMAT_BIN) and a JDK 25 (JAVA_HOME or java on PATH).
 
 set -u
 

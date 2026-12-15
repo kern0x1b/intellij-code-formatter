@@ -22,12 +22,25 @@ val compile = tasks.register<Exec>("compile") {
     dependsOn(npmInstall)
     workingDir = extensionDir.asFile
     commandLine("npm", "run", "compile")
+    val outDir = extensionDir.dir("out").asFile
+    doFirst { outDir.deleteRecursively() } // tsc never removes the output of a deleted source file
     inputs.dir(extensionDir.dir("src"))
     inputs.file(extensionDir.file("tsconfig.json"))
     outputs.dir(extensionDir.dir("out"))
 }
 
-tasks.register<Exec>("test") {
+val lint = tasks.register<Exec>("lint") {
+    group = "verification"
+    description = "Checks the TypeScript with ESLint"
+    dependsOn(npmInstall)
+    workingDir = extensionDir.asFile
+    commandLine("npm", "run", "lint")
+    inputs.dir(extensionDir.dir("src"))
+    inputs.file(extensionDir.file("eslint.config.mjs"))
+    outputs.upToDateWhen { false }
+}
+
+val unitTest = tasks.register<Exec>("unitTest") {
     group = "verification"
     description = "Runs the unit tests of the extension (compiles first)"
     dependsOn(compile)
@@ -39,7 +52,7 @@ tasks.register<Exec>("test") {
 val bundleFormatter = tasks.register<Copy>("bundleFormatter") {
     group = "vscode"
     description = "Copies the formatter jar built by :cli into the extension"
-    dependsOn(":cli:fatJar")
+    dependsOn(":cli:jar")
     from(project(":cli").layout.buildDirectory.file("libs/idea-format.jar"))
     into(extensionDir.dir("formatter"))
 }
@@ -71,13 +84,17 @@ val bundleLicense = tasks.register("bundleLicense") {
     val targets = licenseFiles.map { extensionDir.file(it) }
     inputs.files(sources)
     outputs.files(targets)
-    doLast { sources.zip(targets).forEach { (source, target) -> source.asFile.copyTo(target.asFile, overwrite = true) } }
+    doLast {
+        sources.zip(targets).forEach { (source, target) -> source.asFile.copyTo(target.asFile, overwrite = true) }
+    }
 }
 
 val vsix = tasks.register<Exec>("vsix") {
     group = "vscode"
     description = "Packs the extension as .vsix"
     dependsOn(compile, bundleFormatter, bundleLicense)
+    // vsce runs vscode:prepublish, which compiles into out/ again: not while the tests run from out/
+    mustRunAfter(unitTest, integrationTest)
     workingDir = extensionDir.asFile
     commandLine("npm", "run", "package", "--", "--out", "idea-format-${project.version}.vsix")
     inputs.dir(extensionDir.dir("out"))
@@ -93,3 +110,5 @@ tasks.named<Delete>("clean") {
     delete("node_modules", "out", "formatter", *licenseFiles.toTypedArray())
     delete(fileTree(extensionDir) { include("*.vsix") })
 }
+
+tasks.check { dependsOn(lint, unitTest, integrationTest) }

@@ -13,7 +13,7 @@ and in the VS Code extension (.vsix). The IntelliJ platform modules carry no NOT
 jar copies none of the license files of the other libraries it bundles; those libraries are listed by
 `./gradlew :cli:dependencies --configuration runtimeClasspath` and keep the licenses their projects declare.
 
-The test inputs in cli/src/profile/corpus and cli/src/test/resources/reference are taken unchanged from the
+The test inputs in cli/profile/corpus and cli/src/test/resources/reference are taken unchanged from the
 formatter tests of https://github.com/JetBrains/intellij-community (Apache License 2.0, Copyright JetBrains s.r.o.).
 
 Other bundled libraries keep their own licenses as declared in their metadata (for example the

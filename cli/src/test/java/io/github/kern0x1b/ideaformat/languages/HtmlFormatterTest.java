@@ -5,6 +5,7 @@ import io.github.kern0x1b.ideaformat.core.StandaloneFormatter;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -27,6 +28,41 @@ class HtmlFormatterTest {
         assertTrue(actual.contains("<title>Test</title>"));
         assertTrue(actual.contains("<body>"));
         assertTrue(actual.contains("<p>Hello</p>"));
+    }
+
+    @Test
+    @DisplayName("HTML is formatted as HTML, not XML: <pre> keeps its text, children of <html> and <body> stay unindented")
+    void htmlRulesNotXmlRules() throws FormattingException {
+        var input = """
+                <html>
+                <head>
+                <title>T</title>
+                </head>
+                <body>
+                <ul><li>one</li></ul>
+                <pre>
+                  keep   this
+                </pre>
+                </body>
+                </html>
+                """;
+        var expected = """
+                <html>
+                <head>
+                    <title>T</title>
+                </head>
+                <body>
+                <ul>
+                    <li>one</li>
+                </ul>
+                <pre>
+                  keep   this
+                </pre>
+                </body>
+                </html>
+                """;
+
+        assertEquals(expected, StandaloneFormatter.formatCode(input, "rules.html"));
     }
 
     @Test

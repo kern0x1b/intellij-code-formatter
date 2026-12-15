@@ -1,10 +1,14 @@
 package io.github.kern0x1b.ideaformat.cli;
 
+import com.google.gson.JsonElement;
+import com.google.gson.JsonObject;
+import com.google.gson.JsonParseException;
+import com.google.gson.JsonParser;
+import com.google.gson.JsonPrimitive;
+
 import java.nio.file.Path;
 import java.util.ArrayList;
-import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Map;
 
 /**
  * The files one PostToolUse event of an agent edited: Claude Code's Edit, Write and MultiEdit ({@code tool_input.file_path})
@@ -29,13 +33,13 @@ record HookPayload(Path cwd, List<EditedFile> files, boolean fromPatch) {
 
     /**
      * @param json the hook JSON; an empty text is an event without files
-     * @throws IllegalArgumentException if the text is not valid JSON
+     * @throws IllegalArgumentException if the text is not one JSON object
      */
     static HookPayload parse(String json) {
-        var root = json.isBlank() ? Map.<String, Object>of() : asObject(MinimalJson.parse(json));
+        var root = json.isBlank() ? new JsonObject() : object(json);
         var cwd = stringField(root, "cwd");
         var workingDirectory = cwd.isEmpty() ? Path.of("").toAbsolutePath() : Path.of(cwd);
-        var toolInput = root.get("tool_input") instanceof Map<?, ?> map ? asObject(map) : Map.<String, Object>of();
+        var toolInput = root.get("tool_input") instanceof JsonObject object ? object : new JsonObject();
         var filePath = stringField(toolInput, "file_path");
         if (!filePath.isEmpty()) {
             return new HookPayload(workingDirectory, List.of(new EditedFile(filePath, null)), false);
@@ -61,16 +65,20 @@ record HookPayload(Path cwd, List<EditedFile> files, boolean fromPatch) {
         return files;
     }
 
-    private static Map<String, Object> asObject(Object value) {
-        if (value instanceof Map<?, ?> map) {
-            var result = new LinkedHashMap<String, Object>();
-            map.forEach((key, member) -> result.put(String.valueOf(key), member));
-            return result;
+    private static JsonObject object(String json) {
+        JsonElement root;
+        try {
+            root = JsonParser.parseString(json);
+        } catch (JsonParseException e) {
+            throw new IllegalArgumentException(e.getMessage(), e);
+        }
+        if (root instanceof JsonObject object) {
+            return object;
         }
         throw new IllegalArgumentException("hook JSON is not an object");
     }
 
-    private static String stringField(Map<String, Object> object, String name) {
-        return object.get(name) instanceof String text ? text : "";
+    private static String stringField(JsonObject object, String name) {
+        return object.get(name) instanceof JsonPrimitive value && value.isString() ? value.getAsString() : "";
     }
 }

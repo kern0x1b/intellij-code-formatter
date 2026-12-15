@@ -257,7 +257,7 @@ class FormatterCliTest {
     @DisplayName("a file that is not UTF-8 is reported as such")
     void reportsInvalidUtf8() throws IOException {
         var file = workDir.resolve("C.java");
-        Files.write(file, new byte[] {'c', 'l', 'a', 's', 's', ' ', (byte) 0xE4, '{', '}'});
+        Files.write(file, new byte[]{'c', 'l', 'a', 's', 's', ' ', (byte) 0xE4, '{', '}'});
 
         assertEquals(2, run("--default-style", file.toString()));
 

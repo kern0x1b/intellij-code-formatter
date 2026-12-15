@@ -74,7 +74,7 @@ class DiffRangesTest {
 
         var parsed = UnifiedDiffRanges.parse(new BufferedReader(new StringReader(diff)));
 
-        assertEquals(java.util.List.of("\u00e4 x.java"), java.util.List.copyOf(parsed.keySet()));
+        assertEquals(List.of("\u00e4 x.java"), List.copyOf(parsed.keySet()));
     }
 
     @Test

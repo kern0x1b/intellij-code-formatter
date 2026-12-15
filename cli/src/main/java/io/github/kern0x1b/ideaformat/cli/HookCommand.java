@@ -1,7 +1,7 @@
 package io.github.kern0x1b.ideaformat.cli;
 
-import io.github.kern0x1b.ideaformat.bootstrap.LanguageExtensionsRegistrar;
 import io.github.kern0x1b.ideaformat.cli.HookPayload.EditedFile;
+import io.github.kern0x1b.ideaformat.core.SupportedLanguage;
 
 import java.io.BufferedReader;
 import java.io.ByteArrayOutputStream;
@@ -30,9 +30,6 @@ import static java.nio.file.StandardOpenOption.CREATE;
  * prints is shown to the model and costs tokens. Every problem is one line in the hook log instead.</p>
  */
 public final class HookCommand {
-
-    private HookCommand() {
-    }
 
     /** The hook log: {@code ${XDG_STATE_HOME:-$HOME/.local/state}/idea-format/hook.log}. */
     public static Path defaultLogFile() {
@@ -95,7 +92,7 @@ public final class HookCommand {
             return;
         }
         for (var edited : payload.files()) {
-            if (LanguageExtensionsRegistrar.getLanguageGroupForFile(edited.path()) == null) {
+            if (!SupportedLanguage.supports(edited.path())) {
                 continue;
             }
             var file = payload.cwd().resolve(edited.path()).toAbsolutePath().normalize();

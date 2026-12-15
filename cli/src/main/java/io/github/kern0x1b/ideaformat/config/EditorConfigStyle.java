@@ -9,6 +9,7 @@ import org.jetbrains.annotations.NotNull;
 import java.io.IOException;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
@@ -28,9 +29,6 @@ public final class EditorConfigStyle {
             "max_line_length", "max_line_length",
             "ij_continuation_indent_size", "continuation_indent_size");
 
-    private EditorConfigStyle() {
-    }
-
     /** Result of applying the {@code .editorconfig} chain of one file. */
     public record Result(@NotNull CodeStyleSettings settings, @NotNull Map<String, String> properties,
                          @NotNull Set<String> unusedKeys) {
@@ -45,7 +43,7 @@ public final class EditorConfigStyle {
      * @throws IOException if an {@code .editorconfig} cannot be read
      */
     public static Result apply(@NotNull CodeStyleSettings base, @NotNull Path file) throws IOException {
-        var properties = new java.util.LinkedHashMap<>(EditorConfigFile.propertiesFor(file));
+        var properties = new LinkedHashMap<>(EditorConfigFile.propertiesFor(file));
         resolveSpecificationValues(properties);
         var settings = base.clone();
         var used = new LinkedHashSet<String>();
@@ -85,7 +83,7 @@ public final class EditorConfigStyle {
      * Two values the EditorConfig specification allows are not numbers for the IDE's mappers:
      * {@code indent_size = tab} means "the tab width" and {@code max_line_length = off} means "no limit".
      */
-    private static void resolveSpecificationValues(java.util.Map<String, String> properties) {
+    private static void resolveSpecificationValues(Map<String, String> properties) {
         if ("tab".equals(properties.get("indent_size"))) {
             var tabWidth = properties.get("tab_width");
             if (tabWidth != null) {

@@ -9,6 +9,7 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 /**
  * A parsed {@code .editorconfig} file and the lookup of the properties it defines for a file.
@@ -22,7 +23,7 @@ final class EditorConfigFile {
     private static final String FILE_NAME = ".editorconfig";
 
     /** Keys whose values are matched literally: the markers the formatter searches for in comments. */
-    private static final java.util.Set<String> CASE_SENSITIVE_KEYS = java.util.Set.of("ij_formatter_off_tag", "ij_formatter_on_tag");
+    private static final Set<String> CASE_SENSITIVE_KEYS = Set.of("ij_formatter_off_tag", "ij_formatter_on_tag");
 
     private record Section(Glob glob, Map<String, String> properties) {
     }

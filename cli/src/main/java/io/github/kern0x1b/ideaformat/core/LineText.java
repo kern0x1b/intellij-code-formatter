@@ -1,113 +1,53 @@
 package io.github.kern0x1b.ideaformat.core;
 
+import com.intellij.openapi.util.text.StringUtil;
+import com.intellij.util.LineSeparator;
+
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+
 /**
  * Line separators and line numbers in source text. The IntelliJ platform works on LF only, so
- * {@link StandaloneFormatter} normalizes the text, formats it and restores the original separator.
+ * {@link StandaloneFormatter} formats the text with LF separators and gives it its own separators back.
  */
 final class LineText {
 
-    private LineText() {
+    /** The offset where a 1-based line of an LF-only text starts. */
+    static int lineStart(String text, int line) {
+        var offset = StringUtil.lineColToOffset(text, line - 1, 0);
+        return offset < 0 ? text.length() : offset;
     }
 
-    /**
-     * Converts a 1-based line number to a character offset (start of line).
-     * Handles CRLF (\r\n), LF (\n), and CR (\r) line endings.
-     */
-    static int getLineStartOffset(String text, int line) {
-        var currentLine = 1;
-        var offset = 0;
-
-        while (currentLine < line && offset < text.length()) {
-            char c = text.charAt(offset);
-            if (c == '\r') {
-                // Check if it's CRLF
-                if (offset + 1 < text.length() && text.charAt(offset + 1) == '\n') {
-                    offset++; // Skip the \n as well
-                }
-                currentLine++;
-            } else if (c == '\n') {
-                currentLine++;
-            }
-            offset++;
-        }
-        return offset;
+    /** The offset where a 1-based line of an LF-only text ends, before its line feed. */
+    static int lineEnd(String text, int line) {
+        var nextLine = text.indexOf('\n', lineStart(text, line));
+        return nextLine < 0 ? text.length() : nextLine;
     }
 
-    /**
-     * Converts a 1-based line number to a character offset (end of line).
-     * Handles CRLF (\r\n), LF (\n), and CR (\r) line endings.
-     */
-    static int getLineEndOffset(String text, int line) {
-        var currentLine = 1;
-        var offset = 0;
-
-        while (offset < text.length()) {
-            char c = text.charAt(offset);
-            if (c == '\r') {
-                if (currentLine == line) {
-                    return offset;
-                }
-                // Check if it's CRLF
-                if (offset + 1 < text.length() && text.charAt(offset + 1) == '\n') {
-                    offset++; // Skip the \n as well
-                }
-                currentLine++;
-            } else if (c == '\n') {
-                if (currentLine == line) {
-                    return offset;
-                }
-                currentLine++;
-            }
-            offset++;
-        }
-        return text.length();
+    /** The separator of the text as the IDE detects it (the first one), or the system's for a single line. */
+    static String separatorOf(String text) {
+        var separator = StringUtil.detectSeparators(text);
+        return (separator != null ? separator : LineSeparator.getSystemLineSeparator()).getSeparatorString();
     }
 
-    /**
-     * Detects the line ending style used in the text.
-     * Returns CRLF (\r\n), LF (\n), CR (\r), or the system default if none found.
-     */
-    static String detectLineEnding(String text) {
-        if (text.contains("\r\n")) {
-            return "\r\n"; // CRLF (Windows)
-        }
-        if (text.contains("\n")) {
-            return "\n"; // LF (Unix/Linux/macOS)
-        }
-        if (text.contains("\r")) {
-            return "\r"; // CR (old Mac, rare)
-        }
-        return System.lineSeparator(); // Default to system line separator
+    /** The text with LF separators only. */
+    static String withLineFeeds(String text) {
+        return StringUtil.convertLineSeparators(text);
     }
 
-    /**
-     * Normalizes all line endings in the text to LF (\n).
-     * IntelliJ Platform expects LF line endings internally.
-     */
-    static String normalizeLineEndings(String text) {
-        // Replace CRLF with LF first (order matters!)
-        return text.replace("\r\n", "\n")
-                   .replace("\r", "\n");
-    }
-
-    /**
-     * Converts all line endings in the text to the specified line ending.
-     */
-    static String convertLineEndings(String text, String lineEnding) {
-        if ("\n".equals(lineEnding)) {
-            return text; // Already LF, no conversion needed
-        }
-        // First normalize to LF, then convert to target
-        String normalized = normalizeLineEndings(text);
-        return normalized.replace("\n", lineEnding);
+    /** The LF-only text with the given separator. */
+    static String withSeparator(String text, String separator) {
+        return StringUtil.convertLineSeparators(text, separator);
     }
 
     /** One line of a text: its content and the separator that ends it ({@code ""} for an unterminated last line). */
     private record Line(String content, String ending) {
     }
 
-    private static java.util.List<Line> split(String text) {
-        var lines = new java.util.ArrayList<Line>();
+    private static List<Line> split(String text) {
+        var lines = new ArrayList<Line>();
         var start = 0;
         for (var i = 0; i < text.length(); i++) {
             var c = text.charAt(i);
@@ -148,10 +88,10 @@ final class LineText {
                 && before.get(before.size() - 1 - tail).content().equals(after.get(after.size() - 1 - tail).content())) {
             tail++;
         }
-        var counts = new java.util.HashMap<String, Integer>();
+        var counts = new HashMap<String, Integer>();
         before.stream().map(Line::ending).filter(ending -> !ending.isEmpty()).forEach(ending -> counts.merge(ending, 1, Integer::sum));
-        var common = counts.entrySet().stream().max(java.util.Map.Entry.<String, Integer>comparingByValue()
-                .thenComparing(java.util.Map.Entry.comparingByKey())).map(java.util.Map.Entry::getKey).orElse("\n");
+        var common = counts.entrySet().stream().max(Map.Entry.<String, Integer>comparingByValue()
+                .thenComparing(Map.Entry.comparingByKey())).map(Map.Entry::getKey).orElse("\n");
         var result = new StringBuilder();
         for (var i = 0; i < after.size(); i++) {
             var line = after.get(i);

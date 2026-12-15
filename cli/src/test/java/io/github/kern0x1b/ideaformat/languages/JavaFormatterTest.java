@@ -396,4 +396,65 @@ class JavaFormatterTest {
 
         assertEquals(expected, StandaloneFormatter.formatCode(input, "Doc.java"));
     }
+
+    @Test
+    @DisplayName("Multi-catch, whose disjunction type the formatter resolves")
+    void multiCatch() throws FormattingException {
+        var input = "class Test{void a(){try{b();}catch(IllegalStateException|IllegalArgumentException e){b();}}void b(){}}";
+        var expected = """
+                class Test {
+                    void a() {
+                        try {
+                            b();
+                        } catch (IllegalStateException | IllegalArgumentException e) {
+                            b();
+                        }
+                    }
+
+                    void b() {
+                    }
+                }""";
+
+        var actual = StandaloneFormatter.formatCode(input, "Test.java");
+        assertEquals(expected, actual);
+    }
+
+    @Test
+    @DisplayName("Code and Javadoc between @formatter:off and @formatter:on are left alone")
+    void formatterOffRegion() throws FormattingException {
+        var input = """
+                class Test {
+                  // @formatter:off
+                  /**
+                   *   @param   x
+                   *     kept as written
+                   */
+                  void a(int x) {
+                    if
+                       (true) a(x);
+                  }
+                  // @formatter:on
+
+                  void b(){}
+                }""";
+        var expected = """
+                class Test {
+                    // @formatter:off
+                  /**
+                   *   @param   x
+                   *     kept as written
+                   */
+                  void a(int x) {
+                    if
+                       (true) a(x);
+                  }
+                  // @formatter:on
+
+                    void b() {
+                    }
+                }""";
+
+        var actual = StandaloneFormatter.formatCode(input, "Test.java");
+        assertEquals(expected, actual);
+    }
 }

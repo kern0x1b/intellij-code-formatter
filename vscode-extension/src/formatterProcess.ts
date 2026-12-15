@@ -1,18 +1,5 @@
 import * as cp from 'child_process';
 
-/** Keep in sync with cli/scripts/idea-format and runtimeJvmFlags in cli/build.gradle.kts (src/test/cliContract.test.ts checks it). */
-export const JVM_FLAGS: readonly string[] = [
-    '--add-opens', 'java.base/java.lang=ALL-UNNAMED',
-    '--add-opens', 'java.base/java.lang.reflect=ALL-UNNAMED',
-    '--add-opens', 'java.base/java.io=ALL-UNNAMED',
-    '--add-opens', 'java.base/java.util=ALL-UNNAMED',
-    '--add-opens', 'java.base/java.util.concurrent=ALL-UNNAMED',
-    '--add-opens', 'java.desktop/sun.awt=ALL-UNNAMED',
-    '--add-opens', 'java.desktop/java.awt=ALL-UNNAMED',
-    '--add-opens', 'java.desktop/javax.swing=ALL-UNNAMED',
-    '-Djava.awt.headless=true'
-];
-
 export interface LineRange {
     /** 1-based, inclusive. */
     startLine: number;
@@ -30,8 +17,9 @@ export interface FormatRequest {
     range?: LineRange;
 }
 
+/** The JVM options the formatter needs (the opened JDK packages) are in the jar manifest. */
 export function buildJavaArguments(request: FormatRequest): string[] {
-    const args = [...JVM_FLAGS, '-jar', request.jarPath];
+    const args = ['-jar', request.jarPath];
     if (request.realFilePath) {
         args.push('--editorconfig-for', request.realFilePath);
     }
@@ -51,27 +39,36 @@ export function buildJavaArguments(request: FormatRequest): string[] {
 /** A formatter run that takes longer than this is hung (a normal run takes a few seconds). */
 export const FORMAT_TIMEOUT_MS = 120_000;
 
-export interface ProcessResult {
-    exitCode: number;
-    stderr: string;
-}
+export type ProcessResult =
+    | { outcome: 'exited'; exitCode: number; stderr: string }
+    /** The executable could not be started; `code` is the Node error code, for example ENOENT. */
+    | { outcome: 'notStarted'; code: string | undefined; message: string }
+    | { outcome: 'timedOut' }
+    | { outcome: 'cancelled' };
 
-export function runJava(javaPath: string, args: readonly string[]): Promise<ProcessResult> {
+/** Runs Java; `cancel` (the editor's cancellation) stops the process. */
+export function runJava(javaPath: string, args: readonly string[], cancel?: AbortSignal): Promise<ProcessResult> {
     return new Promise((resolve) => {
-        const process = cp.spawn(javaPath, args, { timeout: FORMAT_TIMEOUT_MS });
-        const startedAt = Date.now();
+        const child = cp.spawn(javaPath, args, { timeout: FORMAT_TIMEOUT_MS, signal: cancel });
         let stderr = '';
-        process.stderr.on('data', (data) => {
+        child.stderr.on('data', (data) => {
             stderr += data.toString();
         });
-        // `code` is null when the JVM was killed by a signal: that is a failure, not a success.
-        process.on('close', (code, signal) => {
-            if (signal !== null && Date.now() - startedAt >= FORMAT_TIMEOUT_MS) {
-                stderr = `The formatter did not finish within ${FORMAT_TIMEOUT_MS / 1000} seconds and was stopped.`;
+        child.on('error', (error: NodeJS.ErrnoException) => {
+            if (error.name !== 'AbortError') {
+                resolve({ outcome: 'notStarted', code: error.code, message: error.message });
             }
-            resolve({ exitCode: code ?? 1, stderr });
         });
-        process.on('error', (error) => resolve({ exitCode: 1, stderr: error.message }));
+        child.on('close', (code, signal) => {
+            if (cancel?.aborted) {
+                resolve({ outcome: 'cancelled' });
+            } else if (code === null && child.killed) {
+                resolve({ outcome: 'timedOut' }); // the spawn timeout is the only other thing that kills it
+            } else {
+                // `code` is null when something else killed the JVM: that is a failure, not a success.
+                resolve({ outcome: 'exited', exitCode: code ?? 1, stderr: stderr || `The formatter was stopped (${signal}).` });
+            }
+        });
     });
 }
 
@@ -89,13 +86,48 @@ export function requireExistingCodeStyle(configuredPath: string | undefined, exi
     return configuredPath;
 }
 
+const REQUIRED_JAVA = 'Java 25 or newer';
+
 /** Turns a failed run into a message that tells the user what to change. */
-export function describeFailure(javaPath: string, result: ProcessResult): string {
-    if (result.stderr.includes('ENOENT')) {
-        return `Java executable not found: ${javaPath}. Install Java 25 or newer and set intellijFormatter.javaPath.`;
+export function describeFailure(javaPath: string, result: Exclude<ProcessResult, { outcome: 'cancelled' }>): string {
+    switch (result.outcome) {
+        case 'notStarted':
+            return result.code === 'ENOENT'
+                ? `Java executable not found: ${javaPath}. Install ${REQUIRED_JAVA} and set intellijFormatter.javaPath.`
+                : result.message;
+        case 'timedOut':
+            return `The formatter did not finish within ${FORMAT_TIMEOUT_MS / 1000} seconds and was stopped.`;
+        case 'exited':
+            // a class file newer than the JVM: the JVM's own error for a Java older than the jar needs
+            return result.stderr.includes('UnsupportedClassVersionError')
+                ? `${javaPath} is too old: the formatter needs ${REQUIRED_JAVA}. Set intellijFormatter.javaPath to a ${REQUIRED_JAVA} executable.`
+                : result.stderr || 'Formatting failed';
     }
-    if (result.stderr.includes('UnsupportedClassVersionError')) {
-        return `${javaPath} is too old: the formatter needs Java 25 or newer. Set intellijFormatter.javaPath to a Java 25+ executable.`;
+}
+
+/**
+ * The smallest run of whole lines whose replacement turns `original` into `formatted` (offsets into `original`).
+ * The editor keeps the cursor, folding and undo history outside the reformatted lines. Whole lines, so an edit
+ * never starts inside a `\r\n` or a surrogate pair.
+ */
+export function minimalEdit(original: string, formatted: string): { start: number; end: number; text: string } | undefined {
+    if (original === formatted) {
+        return undefined;
     }
-    return result.stderr || 'Formatting failed';
+    let prefix = 0;
+    const shorter = Math.min(original.length, formatted.length);
+    while (prefix < shorter && original[prefix] === formatted[prefix]) {
+        prefix++;
+    }
+    const start = original.lastIndexOf('\n', prefix - 1) + 1;
+    let suffix = 0;
+    while (suffix < shorter - start
+        && original[original.length - 1 - suffix] === formatted[formatted.length - 1 - suffix]) {
+        suffix++;
+    }
+    // the common suffix starts at a line start: drop the partial line from it
+    while (suffix > 0 && original[original.length - suffix - 1] !== '\n') {
+        suffix--;
+    }
+    return { start, end: original.length - suffix, text: formatted.slice(start, formatted.length - suffix) };
 }

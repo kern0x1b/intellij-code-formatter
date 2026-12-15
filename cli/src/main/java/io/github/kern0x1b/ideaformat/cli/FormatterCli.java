@@ -1,18 +1,20 @@
 package io.github.kern0x1b.ideaformat.cli;
 
+import io.github.kern0x1b.ideaformat.bootstrap.BootstrapLogger;
 import io.github.kern0x1b.ideaformat.bootstrap.FormatterBootstrap;
-import io.github.kern0x1b.ideaformat.bootstrap.LanguageExtensionsRegistrar;
 import io.github.kern0x1b.ideaformat.config.CodeStyleLoader;
 import io.github.kern0x1b.ideaformat.config.EditorConfigStyle;
 import io.github.kern0x1b.ideaformat.core.CodeStyleLoadException;
 import io.github.kern0x1b.ideaformat.core.FormattingException;
 import io.github.kern0x1b.ideaformat.core.StandaloneFormatter;
 import io.github.kern0x1b.ideaformat.core.StandaloneFormatter.LineRange;
+import io.github.kern0x1b.ideaformat.core.SupportedLanguage;
 
 import java.io.BufferedReader;
 import java.io.IOException;
 import java.io.InputStreamReader;
 import java.io.PrintStream;
+import java.nio.charset.CharacterCodingException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -59,7 +61,7 @@ public final class FormatterCli {
     /**
      * Runs the formatter.
      *
-     * @param args command line arguments
+     * @param args  command line arguments
      * @param stdin source of the unified diff for {@code --diff}
      * @return process exit code
      */
@@ -79,11 +81,6 @@ public final class FormatterCli {
         }
         try {
             FormatterBootstrap.initialize();
-            // Language-specific settings classes exist only once the language is registered,
-            // so the style XML must be read after that.
-            for (var file : targets.keySet()) {
-                FormatterBootstrap.ensureLanguageRegistered(file.getFileName().toString());
-            }
             if (stylePath != null) {
                 CodeStyleLoader.loadFromFile(stylePath);
             }
@@ -112,6 +109,7 @@ public final class FormatterCli {
             } catch (RuntimeException | LinkageError | StackOverflowError | OutOfMemoryError e) {
                 // an unexpected failure is an error (exit 2), never "--check found differences" (exit 1)
                 err.println(target.getKey() + ": " + e.getClass().getSimpleName() + ": " + e.getMessage());
+                BootstrapLogger.debug("CLI", "Unexpected failure for " + target.getKey(), e);
                 failed = true;
             }
         }
@@ -124,7 +122,6 @@ public final class FormatterCli {
     private boolean process(Path file, List<LineRange> ranges)
             throws CodeStyleLoadException, FormattingException, IOException {
         var fileName = file.getFileName().toString();
-        FormatterBootstrap.ensureLanguageRegistered(fileName);
         var settings = CodeStyleLoader.currentSettings();
         var insertFinalNewline = false;
         if (useEditorConfig) {
@@ -148,7 +145,7 @@ public final class FormatterCli {
         String text;
         try {
             text = Files.readString(file, StandardCharsets.UTF_8);
-        } catch (java.nio.charset.CharacterCodingException e) {
+        } catch (CharacterCodingException e) {
             throw new IOException("not valid UTF-8", e);
         }
         // A byte order mark is not part of the code: format without it and put it back
@@ -221,7 +218,7 @@ public final class FormatterCli {
         if (diffFromStdin) {
             for (var entry : UnifiedDiffRanges.parse(stdin).entrySet()) {
                 var file = Path.of(entry.getKey());
-                if (!entry.getValue().isEmpty() && LanguageExtensionsRegistrar.getLanguageGroupForFile(file.getFileName().toString()) != null) {
+                if (!entry.getValue().isEmpty() && SupportedLanguage.supports(file.getFileName().toString())) {
                     targets.merge(file, entry.getValue(), (left, right) -> {
                         if (left.isEmpty()) {
                             return left; // already the whole file
@@ -237,7 +234,7 @@ public final class FormatterCli {
             throw new IllegalArgumentException("--editorconfig-for needs exactly one file to format");
         }
         for (var file : targets.keySet()) {
-            if (LanguageExtensionsRegistrar.getLanguageGroupForFile(file.getFileName().toString()) == null) {
+            if (!SupportedLanguage.supports(file.getFileName().toString())) {
                 throw new IllegalArgumentException(file + ": unsupported file type");
             }
             if (!Files.isRegularFile(file)) {

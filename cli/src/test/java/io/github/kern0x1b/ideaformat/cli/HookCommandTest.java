@@ -12,6 +12,7 @@ import java.io.PrintStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -86,7 +87,7 @@ class HookCommandTest {
     }
 
     private static void git(Path repo, String... arguments) throws IOException, InterruptedException {
-        var command = new java.util.ArrayList<String>(List.of("git", "-C", repo.toString()));
+        var command = new ArrayList<String>(List.of("git", "-C", repo.toString()));
         command.addAll(List.of(arguments));
         var process = new ProcessBuilder(command).redirectErrorStream(true).start();
         var output = process.getInputStream().readAllBytes();

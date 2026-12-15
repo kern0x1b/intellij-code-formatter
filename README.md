@@ -1,7 +1,7 @@
 # idea-format
 
 The IntelliJ IDEA code formatter without the IDE. The same engine, the same `.editorconfig` (`ij_*` keys) and
-code style, so the output is what IntelliJ itself writes. It formats **Java, XML, HTML, JSON, YAML and
+code style, so the output is what IntelliJ itself writes. It formats **Java, Kotlin, XML, HTML, JSON, YAML and
 `.properties`**, can format just the lines you changed, and starts as a command, a VS Code extension or an AI agent hook.
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
@@ -16,25 +16,24 @@ $ git diff --relative -U0 | idea-format --diff        # fix exactly those lines
 
 | | For | Install | Docs |
 |---|---|---|---|
-| **Command line** (`cli/`) | terminals, CI, scripts, any editor | [from source or a release archive](#install-the-command-line) | [cli/README.md](cli/README.md) |
-| **VS Code extension** (`vscode-extension/`) | format on save, Format Selection | a `.vsix` from the GitHub releases | [vscode-extension/README.md](vscode-extension/README.md) |
+| **Command line** (`cli/`) | terminals, CI, scripts, any editor | [built from source](#install-the-command-line) | [cli/README.md](cli/README.md) |
+| **VS Code extension** (`vscode-extension/`) | format on save, Format Selection | a `.vsix` built from source | [vscode-extension/README.md](vscode-extension/README.md) |
 | **AI agents and git** (`agents/`) | Claude Code plugin, Codex hook, git pre-commit | `/plugin marketplace add kern0x1b/intellij-code-formatter` | [agents/README.md](agents/README.md) |
 
-All three run the same jar (about 15 MB), which needs **Java 25** or newer.
+All three run the same jar, which needs **Java 25** or newer. The command line can also be built as a native
+executable that needs no Java and starts in a twentieth of the time: `./gradlew :cli:nativeImage`, for the platform the
+build runs on (see [cli/README.md](cli/README.md#native-executable)).
 
 ### Install the command line
 
-There is no published release with the command line archive yet (v2026.3.1 predates it and has only the jar and the
-`.vsix`) and no Homebrew tap. Today the command is installed from a build of this repository:
+There is no published release with the command line distribution yet and no Homebrew tap. Build it from this
+repository:
 
 ```bash
-./gradlew :cli:releaseArchive    # cli/build/distributions/idea-format-<version>.tar.gz
-IDEA_FORMAT_ARCHIVE=cli/build/distributions/idea-format-<version>.tar.gz cli/install.sh   # -> ~/.local/bin/idea-format
+./gradlew :cli:installDist    # cli/build/install/idea-format/bin/idea-format, Gradle's own start scripts
 ```
 
-Once a release carries `idea-format-<version>.tar.gz` and its `.sha256`,
-`curl -fsSL https://raw.githubusercontent.com/kern0x1b/intellij-code-formatter/main/cli/install.sh | bash`
-installs the latest one (`IDEA_FORMAT_VERSION` picks another). See [cli/README.md](cli/README.md).
+See [cli/README.md](cli/README.md).
 
 ## Why not just the IDE
 
@@ -49,7 +48,9 @@ installs the latest one (`IDEA_FORMAT_VERSION` picks another). See [cli/README.m
 ## Repository layout
 
 ```
-cli/               formatter: Java sources, slim-jar build, idea-format script, install.sh, Homebrew formula
+cli/               formatter: Java sources, slim jar, distribution (start scripts from Gradle)
+buildSrc/          build logic of the slim jar (class profile, jar filter)
+gradle/            wrapper, version catalog (libs.versions.toml: the IntelliJ build), daemon JVM
 vscode-extension/  VS Code extension (TypeScript); bundles the jar built from cli/
 agents/            Claude Code plugin, Codex hook, git pre-commit, examples, tests of the hooks
 ```
@@ -57,11 +58,11 @@ agents/            Claude Code plugin, Codex hook, git pre-commit, examples, tes
 ## Build and test
 
 ```bash
-./gradlew build    # cli/build/libs/idea-format.jar, cli/build/distributions/*.tar.gz, vscode-extension/*.vsix
-./gradlew test     # CLI, extension, hook and install-script tests
+./gradlew build    # the CLI distribution and the .vsix, with every test (./gradlew check: the tests only)
 ```
 
-Gradle 8.5 runs on JDK 21 and fetches the JDK 25 the build needs by itself; the extension needs Node.js 20+ with npm.
+Gradle runs on JDK 25 (`gradle/gradle-daemon-jvm.properties`) and fetches it when no JDK 25 is installed; the
+extension needs Node.js 22+ with npm.
 See [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## More

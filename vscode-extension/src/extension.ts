@@ -2,16 +2,15 @@ import * as vscode from 'vscode';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
-import { buildJavaArguments, describeFailure, LineRange, requireExistingCodeStyle, runJava } from './formatterProcess';
+import { buildJavaArguments, describeFailure, LineRange, minimalEdit, requireExistingCodeStyle, runJava } from './formatterProcess';
 import { FILE_EXTENSION_BY_LANGUAGE, isFormattableFile, isSupportedLanguage, SUPPORTED_LANGUAGES } from './languages';
-
-const BUNDLED_JAR = path.join('formatter', 'idea-format.jar');
 
 let outputChannel: vscode.OutputChannel;
 
 export function activate(context: vscode.ExtensionContext) {
     outputChannel = vscode.window.createOutputChannel('IntelliJ Formatter');
-    const provider = new IntelliJFormattingProvider(context.extensionPath);
+    context.subscriptions.push(outputChannel);
+    const provider = new IntelliJFormattingProvider(context.asAbsolutePath(path.join('formatter', 'idea-format.jar')));
 
     for (const language of SUPPORTED_LANGUAGES) {
         context.subscriptions.push(
@@ -28,7 +27,7 @@ export function activate(context: vscode.ExtensionContext) {
             if (!editor || !requireEnabled(editor.document.languageId)) {
                 return;
             }
-            await applyEdits(editor, () => provider.provideDocumentFormattingEdits(editor.document));
+            await applyEdits(editor, (token) => provider.provideDocumentFormattingEdits(editor.document, undefined, token));
         }),
         vscode.commands.registerCommand('intellijFormatter.formatSelection', async () => {
             const editor = vscode.window.activeTextEditor;
@@ -39,15 +38,11 @@ export function activate(context: vscode.ExtensionContext) {
                 vscode.window.showWarningMessage('IntelliJ Formatter: select the lines to format first.');
                 return;
             }
-            await applyEdits(editor, () => provider.provideDocumentRangeFormattingEdits(editor.document, editor.selection));
+            await applyEdits(editor, (token) => provider.provideDocumentRangeFormattingEdits(editor.document, editor.selection, undefined, token));
         })
     );
 
     outputChannel.appendLine('IntelliJ Formatter extension activated');
-}
-
-export function deactivate() {
-    outputChannel?.dispose();
 }
 
 function getConfig(): vscode.WorkspaceConfiguration {
@@ -65,55 +60,77 @@ function requireEnabled(languageId: string): boolean {
 
 /**
  * Runs the provider and applies its edits, unless the document changed while the formatter was running:
- * the edits describe the text that was sent to it.
+ * the edits describe the text that was sent to it. A change of the document cancels the run.
  */
-async function applyEdits(editor: vscode.TextEditor, compute: () => Promise<vscode.TextEdit[] | null>): Promise<void> {
+async function applyEdits(
+    editor: vscode.TextEditor,
+    compute: (token: vscode.CancellationToken) => Promise<vscode.TextEdit[] | null>
+): Promise<void> {
     const version = editor.document.version;
-    const edits = await compute();
-    if (editor.document.version !== version) {
-        vscode.window.showWarningMessage('IntelliJ Formatter: the document changed while it was being formatted; run the command again.');
-        return;
-    }
-    if (edits && edits.length > 0) {
-        await editor.edit((builder) => edits.forEach((edit) => builder.replace(edit.range, edit.newText)));
+    const cancellation = new vscode.CancellationTokenSource();
+    const onChange = vscode.workspace.onDidChangeTextDocument((event) => {
+        if (event.document === editor.document) {
+            cancellation.cancel();
+        }
+    });
+    try {
+        const edits = await compute(cancellation.token);
+        if (editor.document.version !== version) {
+            vscode.window.showWarningMessage('IntelliJ Formatter: the document changed while it was being formatted; run the command again.');
+            return;
+        }
+        if (edits && edits.length > 0) {
+            await editor.edit((builder) => edits.forEach((edit) => builder.replace(edit.range, edit.newText)));
+        }
+    } finally {
+        onChange.dispose();
+        cancellation.dispose();
     }
 }
 
 function isLanguageEnabled(languageId: string): boolean {
     const config = getConfig();
-    return config.get<boolean>('enabled', true)
-        && isSupportedLanguage(languageId)
-        && config.get<boolean>(`languages.${languageId}`, true);
+    // the defaults are contributed in package.json
+    return isSupportedLanguage(languageId)
+        && config.get<boolean>('enabled') === true
+        && config.get<boolean>(`languages.${languageId}`) === true;
 }
 
 class IntelliJFormattingProvider implements
     vscode.DocumentFormattingEditProvider,
     vscode.DocumentRangeFormattingEditProvider {
 
-    constructor(private readonly extensionPath: string) {}
+    constructor(private readonly jarPath: string) {}
 
-    provideDocumentFormattingEdits(document: vscode.TextDocument): Promise<vscode.TextEdit[] | null> {
-        return this.provideEdits(document);
+    provideDocumentFormattingEdits(
+        document: vscode.TextDocument, _options: vscode.FormattingOptions | undefined, token: vscode.CancellationToken
+    ): Promise<vscode.TextEdit[] | null> {
+        return this.provideEdits(document, token);
     }
 
-    provideDocumentRangeFormattingEdits(document: vscode.TextDocument, range: vscode.Range): Promise<vscode.TextEdit[] | null> {
+    provideDocumentRangeFormattingEdits(
+        document: vscode.TextDocument, range: vscode.Range, _options: vscode.FormattingOptions | undefined, token: vscode.CancellationToken
+    ): Promise<vscode.TextEdit[] | null> {
         // a selection that ends at the start of a line does not include that line
         const lastLine = range.end.character === 0 && range.end.line > range.start.line ? range.end.line - 1 : range.end.line;
-        return this.provideEdits(document, { startLine: range.start.line + 1, endLine: lastLine + 1 });
+        return this.provideEdits(document, token, { startLine: range.start.line + 1, endLine: lastLine + 1 });
     }
 
-    private async provideEdits(document: vscode.TextDocument, range?: LineRange): Promise<vscode.TextEdit[] | null> {
+    private async provideEdits(
+        document: vscode.TextDocument, token: vscode.CancellationToken, range?: LineRange
+    ): Promise<vscode.TextEdit[] | null> {
         if (!isLanguageEnabled(document.languageId) || !isFormattableFile(document.languageId, document.fileName)) {
             return null;
         }
         try {
             const original = document.getText();
-            const formatted = await this.format(document, original, range);
-            if (formatted === original) {
+            const formatted = await this.format(document, original, token, range);
+            const edit = formatted === undefined ? undefined : minimalEdit(original, formatted);
+            if (!edit) {
                 return null;
             }
-            const wholeDocument = new vscode.Range(document.positionAt(0), document.positionAt(original.length));
-            return [vscode.TextEdit.replace(wholeDocument, formatted)];
+            const changed = new vscode.Range(document.positionAt(edit.start), document.positionAt(edit.end));
+            return [vscode.TextEdit.replace(changed, edit.text)];
         } catch (error) {
             const message = error instanceof Error ? error.message : String(error);
             outputChannel.appendLine(`Error: ${message}`);
@@ -122,10 +139,12 @@ class IntelliJFormattingProvider implements
         }
     }
 
-    private async format(document: vscode.TextDocument, code: string, range?: LineRange): Promise<string> {
+    /** The formatted text; undefined when the run was cancelled. */
+    private async format(
+        document: vscode.TextDocument, code: string, token: vscode.CancellationToken, range?: LineRange
+    ): Promise<string | undefined> {
         const config = getConfig();
-        const jarPath = path.join(this.extensionPath, BUNDLED_JAR);
-        if (!fs.existsSync(jarPath)) {
+        if (!fs.existsSync(this.jarPath)) {
             throw new Error('Formatter JAR not found. Please reinstall the extension.');
         }
         const configuredStyle = config.get<string>('codeStylePath');
@@ -140,15 +159,23 @@ class IntelliJFormattingProvider implements
         try {
             fs.writeFileSync(tempFile, code, 'utf8');
             const args = buildJavaArguments({
-                jarPath,
+                jarPath: this.jarPath,
                 fileToFormat: tempFile,
                 realFilePath: document.uri.scheme === 'file' ? document.uri.fsPath : undefined,
                 codeStylePath,
                 range
             });
             const javaPath = config.get<string>('javaPath') || 'java';
-            const result = await runJava(javaPath, args);
-            if (result.exitCode !== 0) {
+            if (token.isCancellationRequested) {
+                return undefined;
+            }
+            const cancel = new AbortController();
+            const onCancel = token.onCancellationRequested(() => cancel.abort());
+            const result = await runJava(javaPath, args, cancel.signal).finally(() => onCancel.dispose());
+            if (result.outcome === 'cancelled') {
+                return undefined;
+            }
+            if (result.outcome !== 'exited' || result.exitCode !== 0) {
                 throw new Error(describeFailure(javaPath, result));
             }
             return fs.readFileSync(tempFile, 'utf8');

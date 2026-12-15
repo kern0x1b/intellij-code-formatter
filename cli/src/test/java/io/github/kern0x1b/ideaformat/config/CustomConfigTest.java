@@ -7,6 +7,8 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
+import java.io.File;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Objects;
 
@@ -31,6 +33,19 @@ class CustomConfigTest {
         var actual = StandaloneFormatter.formatCode("class A{void m(){int x=1;}}", "A.java");
 
         assertEquals("class A {\n  void m() {\n    int x = 1;\n  }\n}", actual);
+    }
+
+    @Test
+    @DisplayName("An IDE export loads whole: import tables, arrangement rules and the settings of every language")
+    void ideExportIsApplied() throws Exception {
+        CodeStyleLoader.loadFromFile(getResourcePath("code-style-project.xml"));
+
+        var actual = StandaloneFormatter.formatCode("class A{void m(boolean b){if(b)m(false);}}", "A.java");
+
+        assertEquals("class A {\n  void m(boolean b) {\n    if(b) m(false);\n  }\n}", actual);
+        assertDoesNotThrow(() -> StandaloneFormatter.formatCode("fun f() = 1\n", "f.kt"));
+        assertDoesNotThrow(() -> StandaloneFormatter.formatCode("<a xmlns:x=\"u\"><b/></a>\n", "a.xml"));
+        assertDoesNotThrow(() -> StandaloneFormatter.formatCode("a:\n  - b\n", "a.yaml"));
     }
 
     private String getResourcePath(String resourceName) {
@@ -110,13 +125,13 @@ class CustomConfigTest {
     }
 
     @Test
-    @DisplayName("Groovy is not supported: the source comes back unchanged")
-    void groovyIsLeftUntouched() throws CodeStyleLoadException, FormattingException {
+    @DisplayName("Groovy is not supported: formatting it is an error, not a silent no-op")
+    void groovyIsRejected() throws CodeStyleLoadException {
         CodeStyleLoader.loadFromFile(getResourcePath("code-style-2-spaces.xml"));
 
-        var input = "class Person{String name}";
-
-        assertEquals(input, StandaloneFormatter.formatCode(input, "Person.groovy"));
+        var error = assertThrows(FormattingException.class,
+                () -> StandaloneFormatter.formatCode("class Person{String name}", "Person.groovy"));
+        assertTrue(error.getMessage().contains("Unsupported file type: Person.groovy"), error.getMessage());
     }
 
     @Test
@@ -163,8 +178,8 @@ class CustomConfigTest {
     void invalidXmlThrowsException() {
         // Create a temp file with invalid XML
         var exception = assertThrows(CodeStyleLoadException.class, () -> {
-            var tempFile = java.io.File.createTempFile("invalid-config", ".xml");
-            java.nio.file.Files.writeString(tempFile.toPath(), "not valid xml {{{");
+            var tempFile = File.createTempFile("invalid-config", ".xml");
+            Files.writeString(tempFile.toPath(), "not valid xml {{{");
             try {
                 CodeStyleLoader.loadFromFile(tempFile.getAbsolutePath());
             } finally {

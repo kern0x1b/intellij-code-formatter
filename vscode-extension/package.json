@@ -1,185 +1,201 @@
 {
-    "name": "intellij-formatter",
-    "displayName": "idea-format",
-    "description": "Format Java, XML, HTML, JSON, YAML and .properties files with IntelliJ IDEA's own formatter: your .editorconfig and code style, no IDE required.",
-    "version": "2026.3.5",
-    "publisher": "OleksandrHavrysh",
-    "icon": "icon.png",
-    "engines": {
-        "vscode": "^1.80.0",
-        "node": ">=20"
-    },
-    "categories": [
-        "Formatters"
-    ],
-    "keywords": [
-        "formatter",
-        "format",
-        "intellij",
-        "idea",
-        "jetbrains",
-        "editorconfig",
-        "java",
-        "xml",
-        "html",
-        "json",
-        "yaml",
-        "properties",
-        "code style"
-    ],
-    "activationEvents": [
-        "onLanguage:java",
-        "onLanguage:xml",
-        "onLanguage:html",
-        "onLanguage:json",
-        "onLanguage:yaml",
-        "onLanguage:properties"
-    ],
-    "main": "./out/extension.js",
-    "contributes": {
-        "configuration": {
-            "title": "IntelliJ Formatter",
-            "properties": {
-                "intellijFormatter.enabled": {
-                    "type": "boolean",
-                    "default": true,
-                    "description": "Enable the formatter."
-                },
-                "intellijFormatter.javaPath": {
-                    "type": "string",
-                    "default": "java",
-                    "description": "Path to the Java executable (Java 25 or newer).",
-                    "scope": "machine"
-                },
-                "intellijFormatter.codeStylePath": {
-                    "type": "string",
-                    "default": "",
-                    "description": "IntelliJ code style XML (Project.xml or an exported scheme). Used where no .editorconfig section matches the file; .editorconfig is applied on top of it."
-                },
-                "intellijFormatter.languages.java": {
-                    "type": "boolean",
-                    "default": true,
-                    "description": "Format Java files."
-                },
-                "intellijFormatter.languages.xml": {
-                    "type": "boolean",
-                    "default": true,
-                    "description": "Format XML files."
-                },
-                "intellijFormatter.languages.html": {
-                    "type": "boolean",
-                    "default": true,
-                    "description": "Format HTML files."
-                },
-                "intellijFormatter.languages.json": {
-                    "type": "boolean",
-                    "default": true,
-                    "description": "Format JSON files."
-                },
-                "intellijFormatter.languages.yaml": {
-                    "type": "boolean",
-                    "default": true,
-                    "description": "Format YAML files."
-                },
-                "intellijFormatter.languages.properties": {
-                    "type": "boolean",
-                    "default": true,
-                    "description": "Format .properties files."
-                }
-            }
-        },
-        "commands": [
-            {
-                "command": "intellijFormatter.formatDocument",
-                "title": "Format Document with IntelliJ"
-            },
-            {
-                "command": "intellijFormatter.formatSelection",
-                "title": "Format Selection with IntelliJ"
-            }
-        ],
-        "keybindings": [
-            {
-                "command": "intellijFormatter.formatDocument",
-                "key": "ctrl+alt+l",
-                "mac": "cmd+alt+l",
-                "when": "editorTextFocus && !editorReadonly"
-            }
-        ],
-        "configurationDefaults": {
-            "[java]": {
-                "editor.defaultFormatter": "OleksandrHavrysh.intellij-formatter"
-            },
-            "[xml]": {
-                "editor.defaultFormatter": "OleksandrHavrysh.intellij-formatter"
-            },
-            "[html]": {
-                "editor.defaultFormatter": "OleksandrHavrysh.intellij-formatter"
-            },
-            "[json]": {
-                "editor.defaultFormatter": "OleksandrHavrysh.intellij-formatter"
-            },
-            "[yaml]": {
-                "editor.defaultFormatter": "OleksandrHavrysh.intellij-formatter"
-            },
-            "[properties]": {
-                "editor.defaultFormatter": "OleksandrHavrysh.intellij-formatter"
-            }
-        }
-    },
-    "scripts": {
-        "vscode:prepublish": "npm run compile",
-        "compile": "tsc -p ./",
-        "watch": "tsc -watch -p ./",
-        "lint": "eslint src",
-        "test": "node --test \"out/test/*.test.js\"",
-        "package": "vsce package",
-        "test:integration": "npm run compile && npm run integration",
-        "integration": "node out/integration/runTests.js"
-    },
-    "devDependencies": {
-        "@eslint/js": "^9.39.0",
-        "@types/mocha": "^10.0.10",
-        "@types/node": "^20.0.0",
-        "@types/vscode": "^1.80.0",
-        "@vscode/test-electron": "^3.1.0",
-        "@vscode/vsce": "^3.9.1",
-        "eslint": "^9.39.0",
-        "mocha": "^12.0.3",
-        "typescript": "^5.1.0",
-        "typescript-eslint": "^8.40.0"
-    },
-    "repository": {
-        "type": "git",
-        "url": "https://github.com/kern0x1b/intellij-code-formatter.git",
-        "directory": "vscode-extension"
-    },
-    "homepage": "https://github.com/kern0x1b/intellij-code-formatter#readme",
-    "bugs": {
-        "url": "https://github.com/kern0x1b/intellij-code-formatter/issues"
-    },
-    "galleryBanner": {
-        "color": "#1e1e1e",
-        "theme": "dark"
-    },
-    "license": "MIT",
-    "capabilities": {
-        "untrustedWorkspaces": {
-            "supported": "limited",
-            "description": "In an untrusted workspace the code style path of the workspace is ignored.",
-            "restrictedConfigurations": [
-                "intellijFormatter.codeStylePath"
-            ]
-        }
-    },
-    "overrides": {
-        "@vscode/vsce": {
-            "glob": "^14.0.7",
-            "minimatch": "^11.0.10"
-        },
-        "mocha": {
-            "glob": "^14.0.7",
-            "minimatch": "^11.0.10"
-        }
+  "name": "intellij-formatter",
+  "displayName": "idea-format",
+  "description": "Format Java, Kotlin, XML, HTML, JSON, YAML and .properties files with IntelliJ IDEA's own formatter: your .editorconfig and code style, no IDE required.",
+  "version": "2026.3.5",
+  "publisher": "OleksandrHavrysh",
+  "icon": "icon.png",
+  "engines": {
+    "vscode": "^1.80.0"
+  },
+  "devEngines": {
+    "runtime": {
+      "name": "node",
+      "version": ">=22",
+      "onFail": "error"
     }
+  },
+  "categories": [
+    "Formatters"
+  ],
+  "keywords": [
+    "formatter",
+    "format",
+    "intellij",
+    "idea",
+    "jetbrains",
+    "editorconfig",
+    "java",
+    "kotlin",
+    "xml",
+    "html",
+    "json",
+    "yaml",
+    "properties",
+    "code style"
+  ],
+  "activationEvents": [
+    "onLanguage:java",
+    "onLanguage:kotlin",
+    "onLanguage:xml",
+    "onLanguage:html",
+    "onLanguage:json",
+    "onLanguage:yaml",
+    "onLanguage:properties"
+  ],
+  "main": "./out/extension.js",
+  "contributes": {
+    "configuration": {
+      "title": "IntelliJ Formatter",
+      "properties": {
+        "intellijFormatter.enabled": {
+          "type": "boolean",
+          "default": true,
+          "description": "Enable the formatter."
+        },
+        "intellijFormatter.javaPath": {
+          "type": "string",
+          "default": "java",
+          "description": "Path to the Java executable (Java 25 or newer).",
+          "scope": "machine"
+        },
+        "intellijFormatter.codeStylePath": {
+          "type": "string",
+          "default": "",
+          "description": "IntelliJ code style XML (Project.xml or an exported scheme). Used where no .editorconfig section matches the file; .editorconfig is applied on top of it."
+        },
+        "intellijFormatter.languages.java": {
+          "type": "boolean",
+          "default": true,
+          "description": "Format Java files."
+        },
+        "intellijFormatter.languages.kotlin": {
+          "type": "boolean",
+          "default": true,
+          "description": "Format Kotlin files (needs an extension that provides the Kotlin language)."
+        },
+        "intellijFormatter.languages.xml": {
+          "type": "boolean",
+          "default": true,
+          "description": "Format XML files."
+        },
+        "intellijFormatter.languages.html": {
+          "type": "boolean",
+          "default": true,
+          "description": "Format HTML files."
+        },
+        "intellijFormatter.languages.json": {
+          "type": "boolean",
+          "default": true,
+          "description": "Format JSON files."
+        },
+        "intellijFormatter.languages.yaml": {
+          "type": "boolean",
+          "default": true,
+          "description": "Format YAML files."
+        },
+        "intellijFormatter.languages.properties": {
+          "type": "boolean",
+          "default": true,
+          "description": "Format .properties files."
+        }
+      }
+    },
+    "commands": [
+      {
+        "command": "intellijFormatter.formatDocument",
+        "title": "Format Document with IntelliJ"
+      },
+      {
+        "command": "intellijFormatter.formatSelection",
+        "title": "Format Selection with IntelliJ"
+      }
+    ],
+    "keybindings": [
+      {
+        "command": "intellijFormatter.formatDocument",
+        "key": "ctrl+alt+l",
+        "mac": "cmd+alt+l",
+        "when": "editorTextFocus && !editorReadonly"
+      }
+    ],
+    "configurationDefaults": {
+      "[java]": {
+        "editor.defaultFormatter": "OleksandrHavrysh.intellij-formatter"
+      },
+      "[kotlin]": {
+        "editor.defaultFormatter": "OleksandrHavrysh.intellij-formatter"
+      },
+      "[xml]": {
+        "editor.defaultFormatter": "OleksandrHavrysh.intellij-formatter"
+      },
+      "[html]": {
+        "editor.defaultFormatter": "OleksandrHavrysh.intellij-formatter"
+      },
+      "[json]": {
+        "editor.defaultFormatter": "OleksandrHavrysh.intellij-formatter"
+      },
+      "[yaml]": {
+        "editor.defaultFormatter": "OleksandrHavrysh.intellij-formatter"
+      },
+      "[properties]": {
+        "editor.defaultFormatter": "OleksandrHavrysh.intellij-formatter"
+      }
+    }
+  },
+  "scripts": {
+    "vscode:prepublish": "npm run compile",
+    "compile": "tsc -p ./",
+    "watch": "tsc -watch -p ./",
+    "lint": "eslint src",
+    "test": "node --test \"out/test/*.test.js\"",
+    "package": "vsce package",
+    "test:integration": "npm run compile && npm run integration",
+    "integration": "node out/integration/runTests.js"
+  },
+  "devDependencies": {
+    "@eslint/js": "^9.39.0",
+    "@types/mocha": "^10.0.10",
+    "@types/node": "^20.19.43",
+    "@types/vscode": "^1.80.0",
+    "@vscode/test-electron": "^3.1.0",
+    "@vscode/vsce": "^3.9.1",
+    "eslint": "^9.39.0",
+    "mocha": "^12.0.3",
+    "typescript": "^5.1.0",
+    "typescript-eslint": "^8.40.0"
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/kern0x1b/intellij-code-formatter.git",
+    "directory": "vscode-extension"
+  },
+  "homepage": "https://github.com/kern0x1b/intellij-code-formatter#readme",
+  "bugs": {
+    "url": "https://github.com/kern0x1b/intellij-code-formatter/issues"
+  },
+  "galleryBanner": {
+    "color": "#1e1e1e",
+    "theme": "dark"
+  },
+  "license": "MIT",
+  "capabilities": {
+    "untrustedWorkspaces": {
+      "supported": "limited",
+      "description": "In an untrusted workspace the code style path of the workspace is ignored.",
+      "restrictedConfigurations": [
+        "intellijFormatter.codeStylePath"
+      ]
+    }
+  },
+  "overrides": {
+    "@vscode/vsce": {
+      "glob": "^14.0.7",
+      "minimatch": "^11.0.10"
+    },
+    "mocha": {
+      "glob": "^14.0.7",
+      "minimatch": "^11.0.10"
+    }
+  }
 }

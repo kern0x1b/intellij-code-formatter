@@ -112,7 +112,7 @@ class EditorConfigFileTest {
     void pathologicalGlobsAreMatchedFast() {
         var reportedGlob = "**a**a**a**a**a**a**b";
         var longName = "a".repeat(130) + ".java";
-        for (var glob : new String[] {
+        for (var glob : new String[]{
                 reportedGlob,
                 "{a,a}".repeat(20) + "b",
                 "*a".repeat(40) + "b",

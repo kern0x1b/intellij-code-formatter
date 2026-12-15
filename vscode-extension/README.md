@@ -5,11 +5,12 @@ IntelliJ code style give the result IntelliJ would write.
 
 ## Features
 
-- **Java, XML, HTML, JSON, YAML and `.properties`**, document or selection
+- **Java, Kotlin, XML, HTML, JSON, YAML and `.properties`**, document or selection (Kotlin needs an extension that
+  provides the `kotlin` language)
 - **`.editorconfig` first**: found from the real file, with `ij_*` keys mapped by IntelliJ's own code style mappers
 - **IntelliJ code style XML** (`Project.xml` or an exported scheme) where no `.editorconfig` section matches
 - **Per-language switches**, default formatter registration for all supported languages
-- Everything runs locally; the formatter jar (about 15 MB) is bundled
+- Everything runs locally; the formatter jar is bundled
 
 ## Requirements
 
@@ -17,12 +18,15 @@ IntelliJ code style give the result IntelliJ would write.
 
 ## Install
 
-From a `.vsix` (GitHub releases, or built with `./gradlew build` in the
+From a `.vsix` (built with `./gradlew :vscode-extension:vsix` in the
 [repository](https://github.com/kern0x1b/intellij-code-formatter)):
 
 ```bash
 code --install-extension idea-format-<version>.vsix
 ```
+
+The extension is shown as idea-format, but its id (`OleksandrHavrysh.intellij-formatter`) and its settings
+(`intellijFormatter.*`) keep the extension's first name, so existing installs and settings carry over.
 
 ## Usage
 
@@ -62,6 +66,7 @@ workspace `codeStylePath` is ignored. Files of the `properties` language other t
 | `intellijFormatter.javaPath` | `java` | Java executable (Java 25 or newer) |
 | `intellijFormatter.codeStylePath` | empty | IntelliJ code style XML |
 | `intellijFormatter.languages.java` | `true` | Format Java |
+| `intellijFormatter.languages.kotlin` | `true` | Format Kotlin |
 | `intellijFormatter.languages.xml` | `true` | Format XML |
 | `intellijFormatter.languages.html` | `true` | Format HTML |
 | `intellijFormatter.languages.json` | `true` | Format JSON |
@@ -74,11 +79,12 @@ workspace `codeStylePath` is ignored. Files of the `properties` language other t
 - **Nothing happens**: open *View > Output > IntelliJ Formatter*; errors are listed there and shown as a message.
 - **Output differs from IntelliJ**: check that the `.editorconfig` (or the style XML) is the one the IDE uses.
   The `ij_*` keys are what IntelliJ itself writes to `.editorconfig`.
-- Every format starts a JVM (a normal run takes a second or two; a run longer than two minutes is stopped); there is no background process.
+- Every format starts a JVM (a normal run takes a second or two; a run longer than two minutes is stopped, and an edit
+  of the document cancels a command run); there is no background process. Only the changed lines are replaced.
 
 ## Not supported
 
-Kotlin, Groovy and Gradle files: their formatters are not part of the standalone IntelliJ platform modules.
+Groovy and Gradle files: their formatters are not part of the standalone IntelliJ platform modules.
 
 ## Links
 

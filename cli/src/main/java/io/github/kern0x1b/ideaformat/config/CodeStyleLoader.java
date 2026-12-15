@@ -1,11 +1,12 @@
 package io.github.kern0x1b.ideaformat.config;
 
-import io.github.kern0x1b.ideaformat.core.CodeStyleLoadException;
 import com.intellij.openapi.util.JDOMUtil;
 import com.intellij.psi.codeStyle.CodeStyleSettings;
 import com.intellij.psi.codeStyle.CodeStyleSettingsManager;
 import com.intellij.psi.codeStyle.ProjectCodeStyleSettingsManager;
+import io.github.kern0x1b.ideaformat.core.CodeStyleLoadException;
 import org.jdom.Element;
+import org.jdom.JDOMException;
 import org.jetbrains.annotations.NotNull;
 
 import java.io.IOException;
@@ -40,10 +41,6 @@ import static io.github.kern0x1b.ideaformat.bootstrap.FormatterBootstrap.initial
 public final class CodeStyleLoader {
 
     private static CodeStyleSettings loadedSettings;
-
-    private CodeStyleLoader() {
-        // Utility class - prevent instantiation
-    }
 
     /** Whether a code style XML has been loaded into the project. */
     public static synchronized boolean isLoaded() {
@@ -88,9 +85,7 @@ public final class CodeStyleLoader {
             applySettings(rootElement);
         } catch (IOException e) {
             throw new CodeStyleLoadException("Failed to read code style file: " + e.getMessage(), e);
-        } catch (CodeStyleLoadException e) {
-            throw e;
-        } catch (Exception e) {
+        } catch (JDOMException e) {
             throw new CodeStyleLoadException("Failed to parse code style file: " + e.getMessage(), e);
         }
     }
@@ -114,7 +109,8 @@ public final class CodeStyleLoader {
             synchronized (CodeStyleLoader.class) {
                 loadedSettings = settings;
             }
-        } catch (Exception e) {
+        } catch (RuntimeException e) {
+            // InvalidDataException, or whatever a malformed value makes a settings reader throw
             throw new CodeStyleLoadException("Failed to apply code style settings: " + e.getMessage(), e);
         }
     }

@@ -1,12 +1,20 @@
 package io.github.kern0x1b.ideaformat.bootstrap;
 
+import com.intellij.core.JavaCoreApplicationEnvironment;
+import com.intellij.core.JavaCoreProjectEnvironment;
 import com.intellij.mock.MockProject;
-import com.intellij.openapi.Disposable;
 import com.intellij.openapi.diagnostic.Logger;
-import com.intellij.openapi.extensions.impl.ExtensionsAreaImpl;
 import com.intellij.openapi.project.Project;
 import com.intellij.openapi.util.Disposer;
+import com.intellij.psi.PsiDocumentManager;
+import com.intellij.psi.impl.PsiDocumentManagerBase;
+import com.intellij.util.ui.EDT;
 import lombok.experimental.UtilityClass;
+
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.function.Supplier;
 
 import static io.github.kern0x1b.ideaformat.bootstrap.BootstrapLogger.debug;
 
@@ -15,7 +23,7 @@ import static io.github.kern0x1b.ideaformat.bootstrap.BootstrapLogger.debug;
  *
  * <p>This class sets up all necessary services, extension points, and language support
  * required to use IntelliJ's code formatting engine without a full IDE installation.
- * Languages are loaded lazily based on file type to improve startup performance.</p>
+ * </p>
  *
  * <h2>Usage</h2>
  * <pre>{@code
@@ -28,12 +36,9 @@ import static io.github.kern0x1b.ideaformat.bootstrap.BootstrapLogger.debug;
  * // Format code using StandaloneFormatter
  * String formatted = StandaloneFormatter.formatCode(code, "MyClass.java");
  *
- * // Clean up on application shutdown (optional)
- * FormatterBootstrap.shutdown();
  * }</pre>
  *
  * @see io.github.kern0x1b.ideaformat.core.StandaloneFormatter
- * @see HeadlessMockApplication
  * @see ServicesRegistrar
  * @see LanguageExtensionsRegistrar
  */
@@ -42,154 +47,100 @@ public class FormatterBootstrap {
 
     private static final String COMPONENT = "Bootstrap";
 
-    /** Flag indicating whether the bootstrap has been initialized. */
-    private static volatile boolean initialized = false;
+    private static volatile MockProject project;
 
-    /** Root disposable for managing lifecycle of all created resources. */
-    private static Disposable rootDisposable;
+    // The thread the platform takes for its event dispatch thread, where it makes document and PSI changes. The IDE
+    // declares its AWT event thread so (EDT.updateEdt); a formatter needs no AWT, so its own thread is declared.
+    private static final ExecutorService EVENT_DISPATCH = Executors.newSingleThreadExecutor(
+            Thread.ofPlatform().name("idea-format event dispatch").daemon().factory());
 
-    /** The mock application instance. */
-    private static HeadlessMockApplication application;
-
-    /** The mock project instance. */
-    private static MockProject project;
-
-    /*
-     * Static initializer: Configure IntelliJ's internal logger to use our silent implementation.
-     */
+    // The platform log goes to the debug output (PlatformLogger), not to stderr
     static {
-        Logger.setFactory(category -> new SilentLogger());
+        Logger.setFactory(PlatformLogger::new);
     }
 
     /**
-     * Initializes the IntelliJ Platform environment for standalone formatting.
+     * Starts the platform for standalone formatting: a headless application and project with the extension points
+     * and registry keys of the module descriptors, the services formatting needs and every supported language.
      *
-     * <p>This method is thread-safe and idempotent. Languages are NOT loaded during
-     * initialization - they are loaded lazily when first needed.</p>
+     * <p>Thread-safe and idempotent.</p>
      *
-     * @throws RuntimeException if initialization fails
+     * @throws IllegalStateException if the platform cannot be started
      */
     public static synchronized void initialize() {
-        if (initialized) {
-            debug(COMPONENT, "Already initialized, skipping");
+        if (project != null) {
             return;
         }
-
-        debug(COMPONENT, "Starting initialization");
-
+        debug(COMPONENT, "Starting");
+        dispatch(() -> {
+            EDT.updateEdt();
+            return null;
+        });
+        // no cancellation checks: nothing can cancel a run
+        System.setProperty("idea.ProcessCanceledException", "disabled");
+        // no IDE configuration to read (early-access registry, disabled plugins): a directory that does not exist, as
+        // the Kotlin compiler sets up the same core environment (IdeaStandaloneExecutionSetup)
+        if (System.getProperty("idea.config.path") == null) {
+            System.setProperty("idea.config.path", "some/non/existent/path");
+        }
         try {
-            setupSystemProperties();
+            var descriptors = ModuleDescriptors.read();
+            descriptors.registerRegistryKeys();
+            var rootDisposable = Disposer.newDisposable("StandaloneFormatter");
+            // not in unit test mode: the platform's checks for tests (random recomputation of cached values among
+            // them) stay off
+            var environment = new JavaCoreApplicationEnvironment(rootDisposable, false);
+            var application = environment.getApplication();
+            // before the project: its document manager takes the commit processor when it is created
+            ServicesRegistrar.registerApplicationServices(application, descriptors);
+            var mockProject = new JavaCoreProjectEnvironment(rootDisposable, environment).getProject();
+            descriptors.registerExtensionPoints(application.getExtensionArea(), mockProject.getExtensionArea());
+            ServicesRegistrar.registerProjectServices(mockProject, descriptors);
+            LanguageExtensionsRegistrar.registerAll(environment);
+            // every edit commits its document when it is done; the IDE's commit in the background, as one types,
+            // has nothing to do here
+            ((PsiDocumentManagerBase) PsiDocumentManager.getInstance(mockProject)).disableBackgroundCommit(rootDisposable);
+            project = mockProject;
+        } catch (RuntimeException e) {
+            throw new IllegalStateException("Failed to initialize standalone formatter", e);
+        }
+        debug(COMPONENT, "Started");
+    }
 
-            rootDisposable = Disposer.newDisposable("StandaloneFormatter");
+    /**
+     * Runs an action on the platform's event dispatch thread and returns its result; what it throws is thrown here.
+     *
+     * @throws IllegalStateException if the thread is interrupted while it waits
+     */
+    public static <T> T onEventDispatchThread(Supplier<T> action) {
+        return EDT.isCurrentThreadEdt() ? action.get() : dispatch(action);
+    }
 
-            application = HeadlessMockApplication.create(rootDisposable);
-            ExtensionPointsRegistrar.registerApplicationExtensionPoints(application.getExtensionArea());
-            ServicesRegistrar.registerApplicationServices(application);
-
-            project = new MockProject(application.getPicoContainer(), rootDisposable);
-            ExtensionPointsRegistrar.registerProjectExtensionPoints(project);
-            ServicesRegistrar.registerProjectServices(project);
-
-            // NOTE: Languages are NOT registered here anymore.
-            // They are loaded lazily via ensureLanguageRegistered() when formatting.
-
-            initialized = true;
-            debug(COMPONENT, "Initialization complete (languages will be loaded lazily)");
-        } catch (Exception e) {
-            debug(COMPONENT, "Initialization failed: " + e.getMessage());
-            throw new RuntimeException("Failed to initialize standalone formatter", e);
+    private static <T> T dispatch(Supplier<T> action) {
+        try {
+            return EVENT_DISPATCH.submit(action::get).get();
+        } catch (ExecutionException e) {
+            switch (e.getCause()) {
+                case RuntimeException failure -> throw failure;
+                case Error failure -> throw failure;
+                default -> throw new IllegalStateException(e.getCause());
+            }
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new IllegalStateException("Interrupted while waiting for the event dispatch thread", e);
         }
     }
 
     /**
-     * Ensures that the language for the given file is registered.
-     * This method should be called before formatting a file.
+     * Returns the project formatting runs in.
      *
-     * @param fileName the file name to determine which language to load
-     */
-    public static synchronized void ensureLanguageRegistered(String fileName) {
-        ensureInitialized();
-
-        var group = LanguageExtensionsRegistrar.getLanguageGroupForFile(fileName);
-        if (group != null && !LanguageExtensionsRegistrar.isLanguageRegistered(group)) {
-            debug(COMPONENT, "Loading language for: " + fileName);
-            LanguageExtensionsRegistrar.registerLanguageGroup(
-                    group,
-                    application.getExtensionArea(),
-                    rootDisposable
-            );
-            LanguageExtensionsRegistrar.invalidateCodeStyleProviderCache();
-        }
-    }
-
-    /**
-     * Returns the extension area for language registration.
-     * Used internally by LanguageExtensionsRegistrar.
-     */
-    public static ExtensionsAreaImpl getExtensionArea() {
-        ensureInitialized();
-        return application.getExtensionArea();
-    }
-
-    /**
-     * Returns the mock project instance used for formatting operations.
-     *
-     * @return the mock project
-     * @throws IllegalStateException if not initialized
+     * @throws IllegalStateException if {@link #initialize()} has not run
      */
     public static Project getProject() {
-        ensureInitialized();
-        return project;
-    }
-
-    /**
-     * Returns the mock application instance.
-     *
-     * @return the mock application
-     * @throws IllegalStateException if not initialized
-     */
-    public static HeadlessMockApplication getApplication() {
-        ensureInitialized();
-        return application;
-    }
-
-    /**
-     * Shuts down the IntelliJ Platform environment and releases all resources.
-     */
-    public static synchronized void shutdown() {
-        if (rootDisposable != null) {
-            debug(COMPONENT, "Shutting down");
-            Disposer.dispose(rootDisposable);
-            rootDisposable = null;
-            application = null;
-            project = null;
-            initialized = false;
-            LanguageExtensionsRegistrar.reset();
-            debug(COMPONENT, "Shutdown complete");
-        }
-    }
-
-    /**
-     * Configures system properties required for headless IntelliJ operation.
-     */
-    private static void setupSystemProperties() {
-        System.setProperty("java.awt.headless", "true");
-        System.setProperty("idea.is.internal", "false");
-        System.setProperty("idea.is.unit.test", "false");
-        System.setProperty("idea.use.native.fs.for.win", "false");
-        System.setProperty("idea.ProcessCanceledException", "disabled");
-
-        RegistryInitializer.initialize();
-    }
-
-    /**
-     * Ensures that the bootstrap has been initialized.
-     *
-     * @throws IllegalStateException if not initialized
-     */
-    private static void ensureInitialized() {
-        if (!initialized) {
+        var current = project;
+        if (current == null) {
             throw new IllegalStateException("FormatterBootstrap not initialized. Call initialize() first.");
         }
+        return current;
     }
 }

@@ -1,0 +1,35 @@
+[versions]
+# The IntelliJ IDEA build the formatter runs: a build number from https://www.jetbrains.com/intellij-repository/releases.
+# Moving to a newer IntelliJ IDEA is this one line; the slim jar profile re-runs by itself.
+intellij = "263.8311.190"
+junit = "6.1.3"
+lombok = "1.18.42"
+
+[libraries]
+intellij-codeStyle = { module = "com.jetbrains.intellij.platform:code-style-impl", version.ref = "intellij" }
+intellij-lang = { module = "com.jetbrains.intellij.platform:lang-impl", version.ref = "intellij" }
+intellij-core = { module = "com.jetbrains.intellij.platform:core-impl", version.ref = "intellij" }
+intellij-util = { module = "com.jetbrains.intellij.platform:util", version.ref = "intellij" }
+intellij-utilJdom = { module = "com.jetbrains.intellij.platform:util-jdom", version.ref = "intellij" }
+intellij-java = { module = "com.jetbrains.intellij.java:java-impl", version.ref = "intellij" }
+intellij-javaPsi = { module = "com.jetbrains.intellij.java:java-psi-impl", version.ref = "intellij" }
+intellij-json = { module = "com.jetbrains.intellij.json:json", version.ref = "intellij" }
+intellij-yaml = { module = "com.jetbrains.intellij.yaml:yaml", version.ref = "intellij" }
+intellij-kotlinFormatter = { module = "com.jetbrains.intellij.kotlin:kotlin-formatter", version.ref = "intellij" }
+intellij-properties = { module = "com.jetbrains.intellij.properties:properties", version.ref = "intellij" }
+intellij-xmlParser = { module = "com.jetbrains.intellij.xml:xml-parser", version.ref = "intellij" }
+intellij-xmlPsi = { module = "com.jetbrains.intellij.xml:xml-psi-impl", version.ref = "intellij" }
+intellij-xml = { module = "com.jetbrains.intellij.xml:xml-impl", version.ref = "intellij" }
+# the hook's JSON reader; the IntelliJ platform depends on it and sets its version
+gson = { module = "com.google.code.gson:gson" }
+lombok = { module = "org.projectlombok:lombok", version.ref = "lombok" }
+junit-bom = { module = "org.junit:junit-bom", version.ref = "junit" }
+junit-jupiter = { module = "org.junit.jupiter:junit-jupiter" }
+junit-launcher = { module = "org.junit.platform:junit-platform-launcher" }
+
+[bundles]
+intellij = [
+    "intellij-codeStyle", "intellij-lang", "intellij-core", "intellij-util", "intellij-utilJdom",
+    "intellij-java", "intellij-javaPsi", "intellij-json", "intellij-yaml", "intellij-kotlinFormatter",
+    "intellij-properties", "intellij-xmlParser", "intellij-xmlPsi", "intellij-xml",
+]

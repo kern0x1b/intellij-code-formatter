@@ -3,7 +3,9 @@ package io.github.kern0x1b.ideaformat.cli;
 import io.github.kern0x1b.ideaformat.core.StandaloneFormatter.LineRange;
 
 import java.io.BufferedReader;
+import java.io.ByteArrayOutputStream;
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -20,12 +22,9 @@ public final class UnifiedDiffRanges {
     /** {@code b/} by default; git's {@code diff.mnemonicPrefix} writes {@code w/}, {@code i/}, {@code c/} or {@code o/}. */
     private static final Pattern NEW_SIDE_PREFIX = Pattern.compile("^[bwico]/");
 
-    private UnifiedDiffRanges() {
-    }
-
     /**
      * @return new-side line ranges keyed by file path as written after the {@code +++ b/} prefix; deleted files and
-     *         pure deletions (no new lines) are left out
+     * pure deletions (no new lines) are left out
      * @throws IOException if the diff cannot be read
      */
     public static Map<String, List<LineRange>> parse(BufferedReader diff) throws IOException {
@@ -40,7 +39,8 @@ public final class UnifiedDiffRanges {
                 switch (line.isEmpty() ? ' ' : line.charAt(0)) {
                     case '-' -> oldLeft--;
                     case '+' -> newLeft--;
-                    case '\\' -> { }
+                    case '\\' -> {
+                    }
                     default -> {
                         oldLeft--;
                         newLeft--;
@@ -81,11 +81,11 @@ public final class UnifiedDiffRanges {
         if (path.length() < 2 || path.charAt(0) != '"' || path.charAt(path.length() - 1) != '"') {
             return path;
         }
-        var bytes = new java.io.ByteArrayOutputStream();
+        var bytes = new ByteArrayOutputStream();
         for (var i = 1; i < path.length() - 1; i++) {
             var c = path.charAt(i);
             if (c != '\\') {
-                bytes.writeBytes(String.valueOf(c).getBytes(java.nio.charset.StandardCharsets.UTF_8));
+                bytes.writeBytes(String.valueOf(c).getBytes(StandardCharsets.UTF_8));
                 continue;
             }
             var next = path.charAt(++i);
@@ -101,6 +101,6 @@ public final class UnifiedDiffRanges {
                 });
             }
         }
-        return bytes.toString(java.nio.charset.StandardCharsets.UTF_8);
+        return bytes.toString(StandardCharsets.UTF_8);
     }
 }

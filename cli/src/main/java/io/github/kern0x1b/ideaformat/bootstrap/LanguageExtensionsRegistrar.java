@@ -1,28 +1,33 @@
 package io.github.kern0x1b.ideaformat.bootstrap;
 
-import com.intellij.formatting.service.CoreFormattingService;
-import com.intellij.formatting.service.FormattingService;
 import com.intellij.application.options.HtmlLanguageCodeStyleSettingsProvider;
 import com.intellij.application.options.XmlLanguageCodeStyleSettingsProvider;
+import com.intellij.core.CoreApplicationEnvironment;
+import com.intellij.formatting.FormattingModelBuilder;
+import com.intellij.formatting.service.CoreFormattingService;
+import com.intellij.formatting.service.FormattingService;
+import com.intellij.html.embedding.BasicHtmlRawTextElementFactory;
 import com.intellij.ide.JavaLanguageCodeStyleSettingsProvider;
+import com.intellij.json.JsonFileTypeConverterFactory;
 import com.intellij.json.JsonLanguage;
-import com.intellij.json.formatter.JsonLanguageCodeStyleSettingsProvider;
-import com.intellij.psi.codeStyle.LanguageCodeStyleSettingsProvider;
-import org.jetbrains.yaml.settingsSync.YAMLLanguageCodeStyleSettingsProvider;
 import com.intellij.json.JsonParserDefinition;
 import com.intellij.json.formatter.JsonFormattingBuilderModel;
+import com.intellij.json.formatter.JsonLanguageCodeStyleSettingsProvider;
+import com.intellij.json.psi.JsonElementTypeConverterFactory;
+import com.intellij.json.syntax.JsonLanguageDefinition;
 import com.intellij.lang.Language;
 import com.intellij.lang.LanguageASTFactory;
 import com.intellij.lang.LanguageFormatting;
-import com.intellij.lang.LanguageParserDefinitions;
+import com.intellij.lang.ParserDefinition;
 import com.intellij.lang.html.HTMLLanguage;
 import com.intellij.lang.html.HTMLParserDefinition;
 import com.intellij.lang.html.HtmlFormattingModelBuilder;
+import com.intellij.lang.html.HtmlRawTextElementFactoryImpl;
 import com.intellij.lang.java.JavaFormattingModelBuilder;
 import com.intellij.lang.java.JavaLanguage;
-import com.intellij.lang.java.JavaParserDefinition;
 import com.intellij.lang.properties.PropertiesLanguage;
 import com.intellij.lang.properties.formatting.PropertiesFormattingModelBuilder;
+import com.intellij.lang.properties.formatting.PropertiesStripTrailingSpacesFilterFactory;
 import com.intellij.lang.properties.parsing.PropertiesParserDefinition;
 import com.intellij.lang.properties.psi.impl.PropertiesASTFactory;
 import com.intellij.lang.xhtml.XHTMLLanguage;
@@ -32,185 +37,155 @@ import com.intellij.lang.xml.XMLLanguage;
 import com.intellij.lang.xml.XMLParserDefinition;
 import com.intellij.lang.xml.XmlASTFactory;
 import com.intellij.lang.xml.XmlFormattingModelBuilder;
-import com.intellij.openapi.Disposable;
-import com.intellij.openapi.application.ApplicationManager;
-import com.intellij.openapi.extensions.ExtensionPoint;
-import com.intellij.openapi.extensions.impl.ExtensionsAreaImpl;
-import com.intellij.psi.impl.source.tree.JavaASTFactory;
-import lombok.experimental.UtilityClass;
+import com.intellij.lang.xml.XmlSyntaxDefinitionExtension;
+import com.intellij.openapi.editor.StripTrailingSpacesFilterFactory;
+import com.intellij.platform.syntax.LanguageSyntaxDefinition;
+import com.intellij.platform.syntax.psi.CommonElementTypeConverterFactory;
+import com.intellij.platform.syntax.psi.ElementTypeConverterFactory;
+import com.intellij.platform.syntax.psi.ElementTypeConverters;
+import com.intellij.platform.syntax.psi.LanguageSyntaxDefinitions;
+import com.intellij.psi.codeStyle.KeepTrailingSpacesOnEmptyLinesFilterFactory;
+import com.intellij.psi.codeStyle.LanguageCodeStyleSettingsProvider;
+import com.intellij.psi.impl.source.codeStyle.FormatCommentsProcessor;
+import com.intellij.psi.impl.source.codeStyle.PreFormatProcessor;
+import com.intellij.psi.xml.XmlElementTypeConverterExtension;
+import com.intellij.yaml.syntax.YamlSyntaxDefinitionExtension;
+import io.github.kern0x1b.ideaformat.core.JsonTrailingCommaProcessor;
+import io.github.kern0x1b.ideaformat.core.SupportedLanguage;
 import org.jetbrains.kotlin.idea.KotlinLanguage;
 import org.jetbrains.kotlin.idea.formatter.KotlinFormattingModelBuilder;
 import org.jetbrains.kotlin.idea.formatter.KotlinLanguageCodeStyleSettingsProvider;
+import org.jetbrains.kotlin.idea.formatter.KotlinPreFormatProcessor;
 import org.jetbrains.kotlin.parsing.KotlinParserDefinition;
 import org.jetbrains.yaml.YAMLLanguage;
 import org.jetbrains.yaml.YAMLParserDefinition;
+import org.jetbrains.yaml.YamlElementTypeConverterFactory;
+import org.jetbrains.yaml.YamlFileElementTypeConverterFactory;
 import org.jetbrains.yaml.formatter.YAMLFormattingModelBuilder;
-
-import java.lang.reflect.InvocationHandler;
-import java.lang.reflect.Proxy;
-import java.util.HashSet;
-import java.util.List;
-import java.util.Set;
+import org.jetbrains.yaml.formatter.YamlStripTrailingSpacesFilterFactory;
+import org.jetbrains.yaml.settingsSync.YAMLLanguageCodeStyleSettingsProvider;
 
 import static io.github.kern0x1b.ideaformat.bootstrap.BootstrapLogger.debug;
-import static io.github.kern0x1b.ideaformat.bootstrap.BootstrapLogger.warn;
 
 /**
- * Registrar for language-specific parser definitions, AST factories, and formatting builders.
- * Supports lazy loading of languages based on file extension.
+ * Registers what the platform needs to parse and format the {@link SupportedLanguage}s, through the API of the core
+ * environment: their file types, parser definitions, AST factories, formatting model builders, code style providers,
+ * pre-format processors and the filters that keep significant trailing spaces when a document is stripped. Each is the
+ * extension the language's plugin descriptor registers in the IDE.
+ *
+ * <p>All of them at once, before the first code style settings exist: settings created earlier would lack the
+ * language's own settings, and the platform caches the list of code style providers on first use.</p>
  */
-@UtilityClass
-public class LanguageExtensionsRegistrar {
+final class LanguageExtensionsRegistrar {
 
     private static final String COMPONENT = "Languages";
 
-    /** Set of already registered language IDs for lazy loading */
-    private static final Set<String> registeredLanguages = new HashSet<>();
+    private final CoreApplicationEnvironment environment;
 
-    /** Flag indicating if core formatting service is registered */
-    private static boolean formattingServiceRegistered = false;
-
-    /**
-     * Language groups for dependency management.
-     * Some languages depend on others (e.g., HTML depends on XML).
-     */
-    public enum LanguageGroup {
-        JAVA,
-        XML,      // Also registers HTML/XHTML
-        JSON,
-        YAML,
-        PROPERTIES,
-        KOTLIN
+    private LanguageExtensionsRegistrar(CoreApplicationEnvironment environment) {
+        this.environment = environment;
     }
 
-    /**
-     * Registers a specific language group with its dependencies.
-     */
-    public static synchronized boolean registerLanguageGroup(LanguageGroup group,
-                                                             ExtensionsAreaImpl extensionArea,
-                                                             Disposable rootDisposable) {
-        // Always ensure formatting service is registered first
-        if (!formattingServiceRegistered) {
-            registerFormattingService(extensionArea, rootDisposable);
-        }
-
-        String groupId = group.name();
-        if (registeredLanguages.contains(groupId)) {
-            debug(COMPONENT, "Language already registered: " + groupId);
-            return false;
-        }
-
-        debug(COMPONENT, "Registering language group: " + groupId);
-
-        registerCodeStyleProviders(group, extensionArea, rootDisposable);
-
-        switch (group) {
-            case JAVA -> registerJava();
-            case XML -> {
-                registerXml();
-                registerHtml(); // HTML depends on XML
+    static void registerAll(CoreApplicationEnvironment environment) {
+        var registrar = new LanguageExtensionsRegistrar(environment);
+        environment.addExtension(FormattingService.EP_NAME, new CoreFormattingService());
+        // an empty line keeps its indent when the code style says so
+        environment.addExtension(StripTrailingSpacesFilterFactory.EXTENSION_POINT,
+                new KeepTrailingSpacesOnEmptyLinesFilterFactory());
+        // in the order of the enum: XML before the HTML built on it
+        for (var language : SupportedLanguage.values()) {
+            for (var extension : language.extensions()) {
+                environment.registerFileType(language.fileType(), extension);
             }
-            case JSON -> registerJson();
-            case YAML -> registerYaml();
-            case PROPERTIES -> registerProperties();
-            case KOTLIN -> registerKotlin();
-        }
-
-        registeredLanguages.add(groupId);
-        debug(COMPONENT, "Language group registered: " + groupId);
-        return true;
-    }
-
-    /**
-     * Determines the language group for a given file name.
-     *
-     * @param fileName the file name
-     * @return the language group, or null if unsupported
-     */
-    public static LanguageGroup getLanguageGroupForFile(String fileName) {
-        if (fileName == null) return null;
-
-        String lowerName = fileName.toLowerCase();
-
-        // Extract extension
-        int dotIndex = lowerName.lastIndexOf('.');
-        if (dotIndex < 0) return null;
-
-        String ext = lowerName.substring(dotIndex + 1);
-
-        return switch (ext) {
-            case "java" -> LanguageGroup.JAVA;
-            case "xml", "xsd", "xsl", "xslt", "wsdl", "fxml", "pom" -> LanguageGroup.XML;
-            case "html", "htm", "xhtml" -> LanguageGroup.XML; // HTML needs XML
-            case "json" -> LanguageGroup.JSON;
-            case "yaml", "yml" -> LanguageGroup.YAML;
-            case "properties" -> LanguageGroup.PROPERTIES;
-            case "kt", "kts" -> LanguageGroup.KOTLIN;
-            default -> null;
-        };
-    }
-
-    /**
-     * Checks if a language group is already registered.
-     */
-    public static boolean isLanguageRegistered(LanguageGroup group) {
-        return registeredLanguages.contains(group.name());
-    }
-
-    /**
-     * Registers CoreFormattingService as the default formatting implementation.
-     */
-    private static void registerFormattingService(ExtensionsAreaImpl extensionArea, Disposable rootDisposable) {
-        if (formattingServiceRegistered) return;
-
-        try {
-            ExtensionPoint<FormattingService> ep = extensionArea.getExtensionPoint("com.intellij.formattingService");
-            ep.registerExtension(new CoreFormattingService(), rootDisposable);
-            formattingServiceRegistered = true;
-            debug(COMPONENT, "Registered CoreFormattingService");
-        } catch (Exception e) {
-            throw new IllegalStateException("Failed to register CoreFormattingService", e);
+            try {
+                registrar.register(language);
+            } catch (RuntimeException e) {
+                throw new IllegalStateException("Failed to register " + language, e);
+            }
+            debug(COMPONENT, "Registered " + language);
         }
     }
 
-    /**
-     * Registers the language code style providers of the IntelliJ platform, which carry the IDE's default
-     * settings and the property mappers behind {@code .editorconfig} {@code ij_*} keys.
-     */
-    private static void registerCodeStyleProviders(LanguageGroup group,
-                                                   ExtensionsAreaImpl extensionArea,
-                                                   Disposable rootDisposable) {
-        List<LanguageCodeStyleSettingsProvider> providers = switch (group) {
-            case JAVA -> List.of(new JavaLanguageCodeStyleSettingsProvider());
-            case XML -> List.of(new XmlLanguageCodeStyleSettingsProvider(), new HtmlLanguageCodeStyleSettingsProvider());
-            case JSON -> List.of(new JsonLanguageCodeStyleSettingsProvider());
-            case YAML -> List.of(new YAMLLanguageCodeStyleSettingsProvider());
-            case KOTLIN -> List.of(new KotlinLanguageCodeStyleSettingsProvider());
-            case PROPERTIES -> List.of(newNonPublicProvider("com.intellij.lang.properties.codeStyle.PropertiesLanguageCodeStyleSettingsProvider"));
-        };
-        ExtensionPoint<LanguageCodeStyleSettingsProvider> extensionPoint =
-                extensionArea.getExtensionPoint("com.intellij.langCodeStyleSettingsProvider");
-        for (var provider : providers) {
-            extensionPoint.registerExtension(provider, rootDisposable);
+    private void register(SupportedLanguage language) {
+        switch (language) {
+            case JAVA -> {
+                // the Java core environment registers the parser and the Java element type converter
+                environment.addExtension(LanguageCodeStyleSettingsProvider.EP_NAME, new JavaLanguageCodeStyleSettingsProvider());
+                environment.addExplicitExtension(LanguageFormatting.INSTANCE, JavaLanguage.INSTANCE, new JavaFormattingModelBuilder());
+                environment.addExtension(PreFormatProcessor.EP_NAME, new FormatCommentsProcessor());
+                registerSyntax(JavaLanguage.INSTANCE, null);
+            }
+            case KOTLIN -> {
+                environment.addExtension(LanguageCodeStyleSettingsProvider.EP_NAME, new KotlinLanguageCodeStyleSettingsProvider());
+                registerParsing(KotlinLanguage.INSTANCE, new KotlinParserDefinition(), new KotlinFormattingModelBuilder());
+                // in the order of intellij.kotlin.formatter.minimal.xml
+                environment.addExtension(PreFormatProcessor.EP_NAME, new KotlinPreFormatProcessor());
+                environment.addExtension(PreFormatProcessor.EP_NAME, new org.jetbrains.kotlin.idea.formatter.FormatCommentsProcessor());
+            }
+            case XML -> {
+                environment.addExtension(LanguageCodeStyleSettingsProvider.EP_NAME, new XmlLanguageCodeStyleSettingsProvider());
+                registerParsing(XMLLanguage.INSTANCE, new XMLParserDefinition(), new XmlFormattingModelBuilder());
+                environment.addExplicitExtension(LanguageASTFactory.INSTANCE, XMLLanguage.INSTANCE, new XmlASTFactory());
+                registerSyntax(XMLLanguage.INSTANCE, new XmlSyntaxDefinitionExtension(), new XmlElementTypeConverterExtension());
+            }
+            case HTML -> {
+                // <script> and <style> bodies are raw text elements (intellij.xml.psi.impl.xml)
+                environment.registerApplicationService(BasicHtmlRawTextElementFactory.class, new HtmlRawTextElementFactoryImpl());
+                environment.addExtension(LanguageCodeStyleSettingsProvider.EP_NAME, new HtmlLanguageCodeStyleSettingsProvider());
+                registerParsing(HTMLLanguage.INSTANCE, new HTMLParserDefinition(), new HtmlFormattingModelBuilder());
+            }
+            case XHTML ->
+                    registerParsing(XHTMLLanguage.INSTANCE, new XHTMLParserDefinition(), new XhtmlFormattingModelBuilder());
+            case JSON -> {
+                environment.addExtension(LanguageCodeStyleSettingsProvider.EP_NAME, new JsonLanguageCodeStyleSettingsProvider());
+                registerParsing(JsonLanguage.INSTANCE, new JsonParserDefinition(), new JsonFormattingBuilderModel());
+                environment.addExtension(PreFormatProcessor.EP_NAME, new JsonTrailingCommaProcessor());
+                registerSyntax(JsonLanguage.INSTANCE, new JsonLanguageDefinition(),
+                        new JsonElementTypeConverterFactory(), new JsonFileTypeConverterFactory());
+            }
+            case YAML -> {
+                environment.addExtension(LanguageCodeStyleSettingsProvider.EP_NAME, new YAMLLanguageCodeStyleSettingsProvider());
+                registerParsing(YAMLLanguage.INSTANCE, new YAMLParserDefinition(), new YAMLFormattingModelBuilder());
+                environment.addExtension(StripTrailingSpacesFilterFactory.EXTENSION_POINT, new YamlStripTrailingSpacesFilterFactory());
+                registerSyntax(YAMLLanguage.INSTANCE, new YamlSyntaxDefinitionExtension(),
+                        new YamlElementTypeConverterFactory(), new YamlFileElementTypeConverterFactory());
+            }
+            case PROPERTIES -> {
+                environment.addExtension(LanguageCodeStyleSettingsProvider.EP_NAME, newNonPublicProvider(
+                        "com.intellij.lang.properties.codeStyle.PropertiesLanguageCodeStyleSettingsProvider"));
+                registerParsing(PropertiesLanguage.INSTANCE, new PropertiesParserDefinition(), new PropertiesFormattingModelBuilder());
+                // Creates the key and value nodes the properties formatting model looks for; without it only the
+                // separators are formatted and line breaks between properties are lost
+                environment.addExplicitExtension(LanguageASTFactory.INSTANCE, PropertiesLanguage.INSTANCE, new PropertiesASTFactory());
+                // the trailing spaces of a value are part of it
+                environment.addExtension(StripTrailingSpacesFilterFactory.EXTENSION_POINT, new PropertiesStripTrailingSpacesFilterFactory());
+            }
         }
     }
 
-    /**
-     * The platform caches the list of language code style providers on first use; drop that cache after a
-     * language group added providers.
-     */
-    public static void invalidateCodeStyleProviderCache() {
-        try {
-            var serviceClass = Class.forName("com.intellij.psi.codeStyle.LanguageCodeStyleSettingsProviderService");
-            var service = ApplicationManager.getApplication().getService(serviceClass);
-            var cache = serviceClass.getDeclaredField("allProviders");
-            cache.setAccessible(true);
-            cache.set(service, null);
-        } catch (ReflectiveOperationException e) {
-            throw new IllegalStateException("Cannot reset the language code style provider cache", e);
-        }
+    private void registerParsing(Language language, ParserDefinition parser, FormattingModelBuilder formatter) {
+        environment.registerParserDefinition(language, parser);
+        environment.addExplicitExtension(LanguageFormatting.INSTANCE, language, formatter);
     }
 
+    /**
+     * The syntax-library parser of a language and the converters from its syntax element types to PSI types. The IDE
+     * adds the converter of the element types every language shares (white space, comments) through a descriptor
+     * registered for {@code any} language, which explicit extensions do not see: it is added here with the language's
+     * own, and {@link ElementTypeConverters} composes them.
+     */
+    private void registerSyntax(Language language, LanguageSyntaxDefinition definition,
+                                ElementTypeConverterFactory... converters) {
+        if (definition != null) {
+            environment.addExplicitExtension(LanguageSyntaxDefinitions.getINSTANCE(), language, definition);
+        }
+        for (var converter : converters) {
+            environment.addExplicitExtension(ElementTypeConverters.getInstance(), language, converter);
+        }
+        environment.addExplicitExtension(ElementTypeConverters.getInstance(), language, new CommonElementTypeConverterFactory());
+    }
+
+    /** A provider whose class the plugin keeps package-private: created as the IDE creates it from the descriptor. */
     private static LanguageCodeStyleSettingsProvider newNonPublicProvider(String className) {
         try {
             var constructor = Class.forName(className).getDeclaredConstructor();
@@ -219,219 +194,5 @@ public class LanguageExtensionsRegistrar {
         } catch (ReflectiveOperationException e) {
             throw new IllegalStateException("Cannot create code style provider " + className, e);
         }
-    }
-
-    /**
-     * Registers Java language support.
-     */
-    @SuppressWarnings("deprecation")
-    private static void registerJava() {
-        if (registeredLanguages.contains("JAVA_INTERNAL")) return;
-
-        try {
-            LanguageParserDefinitions.INSTANCE.addExplicitExtension(JavaLanguage.INSTANCE, new JavaParserDefinition());
-            LanguageASTFactory.INSTANCE.addExplicitExtension(JavaLanguage.INSTANCE, new JavaASTFactory());
-            LanguageFormatting.INSTANCE.addExplicitExtension(JavaLanguage.INSTANCE, new JavaFormattingModelBuilder());
-
-            tryRegisterSyntaxDefinition(JavaLanguage.INSTANCE,
-                    "com.intellij.java.frontback.psi.impl.syntax.JavaSyntaxDefinitionExtension");
-            tryRegisterElementTypeConverter(JavaLanguage.INSTANCE,
-                    "com.intellij.lang.java.syntax.JavaElementTypeConverterExtension");
-
-            registeredLanguages.add("JAVA_INTERNAL");
-            debug(COMPONENT, "Registered Java");
-        } catch (Exception e) {
-            throw new IllegalStateException("Failed to register Java", e);
-        }
-    }
-
-    /**
-     * Registers XML language support.
-     */
-    private static void registerXml() {
-        if (registeredLanguages.contains("XML_INTERNAL")) return;
-
-        try {
-            LanguageParserDefinitions.INSTANCE.addExplicitExtension(XMLLanguage.INSTANCE, new XMLParserDefinition());
-            LanguageASTFactory.INSTANCE.addExplicitExtension(XMLLanguage.INSTANCE, new XmlASTFactory());
-            LanguageFormatting.INSTANCE.addExplicitExtension(XMLLanguage.INSTANCE, new XmlFormattingModelBuilder());
-
-            tryRegisterSyntaxDefinition(XMLLanguage.INSTANCE,
-                    "com.intellij.lang.xml.XmlSyntaxDefinitionExtension");
-            tryRegisterElementTypeConverter(XMLLanguage.INSTANCE,
-                    "com.intellij.psi.xml.XmlElementTypeConverterExtension");
-
-            registeredLanguages.add("XML_INTERNAL");
-            debug(COMPONENT, "Registered XML");
-        } catch (Exception e) {
-            throw new IllegalStateException("Failed to register XML", e);
-        }
-    }
-
-    /**
-     * Registers HTML and XHTML language support.
-     */
-    private static void registerHtml() {
-        if (registeredLanguages.contains("HTML_INTERNAL")) return;
-
-        // HTML depends on XML
-        registerXml();
-
-        try {
-            LanguageParserDefinitions.INSTANCE.addExplicitExtension(HTMLLanguage.INSTANCE, new HTMLParserDefinition());
-            LanguageFormatting.INSTANCE.addExplicitExtension(HTMLLanguage.INSTANCE, new HtmlFormattingModelBuilder());
-
-            LanguageParserDefinitions.INSTANCE.addExplicitExtension(XHTMLLanguage.INSTANCE, new XHTMLParserDefinition());
-            LanguageFormatting.INSTANCE.addExplicitExtension(XHTMLLanguage.INSTANCE, new XhtmlFormattingModelBuilder());
-
-            registeredLanguages.add("HTML_INTERNAL");
-            debug(COMPONENT, "Registered HTML/XHTML");
-        } catch (Exception e) {
-            throw new IllegalStateException("Failed to register HTML", e);
-        }
-    }
-
-    /**
-     * Registers JSON language support.
-     */
-    private static void registerJson() {
-        if (registeredLanguages.contains("JSON_INTERNAL")) return;
-
-        try {
-            var jsonLanguage = JsonLanguage.INSTANCE;
-            LanguageParserDefinitions.INSTANCE.addExplicitExtension(jsonLanguage, new JsonParserDefinition());
-            LanguageFormatting.INSTANCE.addExplicitExtension(jsonLanguage, new JsonFormattingBuilderModel());
-
-            tryRegisterSyntaxDefinition(jsonLanguage, "com.intellij.json.syntax.JsonLanguageDefinition");
-            tryRegisterElementTypeConverter(jsonLanguage, "com.intellij.json.JsonFileTypeConverterFactory");
-            tryRegisterElementTypeConverter(jsonLanguage, "com.intellij.json.psi.JsonElementTypeConverterFactory");
-
-            registeredLanguages.add("JSON_INTERNAL");
-            debug(COMPONENT, "Registered JSON");
-        } catch (Exception e) {
-            throw new IllegalStateException("Failed to register JSON", e);
-        }
-    }
-
-    /**
-     * Registers Properties file language support.
-     */
-    private static void registerProperties() {
-        if (registeredLanguages.contains("PROPERTIES_INTERNAL")) return;
-
-        try {
-            LanguageParserDefinitions.INSTANCE.addExplicitExtension(PropertiesLanguage.INSTANCE, new PropertiesParserDefinition());
-            // Creates the key and value nodes the properties formatting model looks for; without it only the
-            // separators are formatted and line breaks between properties are lost
-            LanguageASTFactory.INSTANCE.addExplicitExtension(PropertiesLanguage.INSTANCE, new PropertiesASTFactory());
-            LanguageFormatting.INSTANCE.addExplicitExtension(PropertiesLanguage.INSTANCE, new PropertiesFormattingModelBuilder());
-
-            registeredLanguages.add("PROPERTIES_INTERNAL");
-            debug(COMPONENT, "Registered Properties");
-        } catch (Exception e) {
-            throw new IllegalStateException("Failed to register Properties", e);
-        }
-    }
-
-    /**
-     * Registers YAML language support.
-     */
-    private static void registerYaml() {
-        if (registeredLanguages.contains("YAML_INTERNAL")) return;
-
-        try {
-            LanguageParserDefinitions.INSTANCE.addExplicitExtension(YAMLLanguage.INSTANCE, new YAMLParserDefinition());
-            LanguageFormatting.INSTANCE.addExplicitExtension(YAMLLanguage.INSTANCE, new YAMLFormattingModelBuilder());
-
-            tryRegisterSyntaxDefinition(YAMLLanguage.INSTANCE, "com.intellij.yaml.syntax.YamlSyntaxDefinitionExtension");
-            tryRegisterElementTypeConverter(YAMLLanguage.INSTANCE, "org.jetbrains.yaml.YamlElementTypeConverterFactory");
-            tryRegisterElementTypeConverter(YAMLLanguage.INSTANCE, "org.jetbrains.yaml.YamlFileElementTypeConverterFactory");
-
-            registeredLanguages.add("YAML_INTERNAL");
-            debug(COMPONENT, "Registered YAML");
-        } catch (Exception e) {
-            throw new IllegalStateException("Failed to register YAML", e);
-        }
-    }
-
-
-    /**
-     * Registers Kotlin language support: the parser and the formatting model of the Kotlin plugin.
-     */
-    private static void registerKotlin() {
-        if (registeredLanguages.contains("KOTLIN_INTERNAL")) return;
-
-        try {
-            LanguageParserDefinitions.INSTANCE.addExplicitExtension(KotlinLanguage.INSTANCE, new KotlinParserDefinition());
-            LanguageFormatting.INSTANCE.addExplicitExtension(KotlinLanguage.INSTANCE, new KotlinFormattingModelBuilder());
-
-            registeredLanguages.add("KOTLIN_INTERNAL");
-            debug(COMPONENT, "Registered Kotlin");
-        } catch (Exception e) {
-            throw new IllegalStateException("Failed to register Kotlin", e);
-        }
-    }
-
-    private static void tryRegisterSyntaxDefinition(Language language, String className) {
-        try {
-            var definitionsClass = Class.forName("com.intellij.platform.syntax.psi.LanguageSyntaxDefinitions");
-            var getInstance = definitionsClass.getDeclaredMethod("getINSTANCE");
-            var syntaxDefinitions = getInstance.invoke(null);
-
-            var syntaxDefClass = Class.forName(className);
-            var syntaxDefInstance = syntaxDefClass.getDeclaredConstructor().newInstance();
-
-            var addMethod = syntaxDefinitions.getClass().getMethod("addExplicitExtension", Language.class, Object.class);
-            addMethod.invoke(syntaxDefinitions, language, syntaxDefInstance);
-        } catch (ReflectiveOperationException | RuntimeException e) {
-            throw new IllegalStateException("Cannot register the syntax definition " + className + " for " + language.getID()
-                    + " (did the platform build change?)", e);
-        }
-    }
-
-    private static void tryRegisterElementTypeConverter(Language language, String className) {
-        try {
-            var convertersClass = Class.forName("com.intellij.platform.syntax.psi.ElementTypeConverters");
-            var getInstance = convertersClass.getDeclaredMethod("getInstance");
-            var converters = getInstance.invoke(null);
-
-            var converterFactoryClass = Class.forName(className);
-            var languageFactory = converterFactoryClass.getDeclaredConstructor().newInstance();
-            var languageGetConverterMethod = converterFactoryClass.getMethod("getElementTypeConverter");
-            var languageConverter = languageGetConverterMethod.invoke(languageFactory);
-
-            var commonFactoryClass = Class.forName("com.intellij.platform.syntax.psi.CommonElementTypeConverterFactory");
-            var commonFactory = commonFactoryClass.getDeclaredConstructor().newInstance();
-            var commonGetConverterMethod = commonFactoryClass.getMethod("getElementTypeConverter");
-            var commonConverter = commonGetConverterMethod.invoke(commonFactory);
-
-            var compositeClass = Class.forName("com.intellij.platform.syntax.psi.CompositeElementTypeConverter");
-            var compositeConstructor = compositeClass.getConstructor(List.class);
-            compositeConstructor.setAccessible(true);
-            var compositeConverter = compositeConstructor.newInstance(List.of(languageConverter, commonConverter));
-
-            var factoryClass = Class.forName("com.intellij.platform.syntax.psi.ElementTypeConverterFactory");
-            InvocationHandler handler = (proxy, method, args) -> {
-                if ("getElementTypeConverter".equals(method.getName())) {
-                    return compositeConverter;
-                }
-                return null;
-            };
-            var factoryProxy = Proxy.newProxyInstance(factoryClass.getClassLoader(), new Class<?>[]{factoryClass}, handler);
-
-            var addMethod = converters.getClass().getMethod("addExplicitExtension", Language.class, Object.class);
-            addMethod.invoke(converters, language, factoryProxy);
-        } catch (ReflectiveOperationException | RuntimeException e) {
-            throw new IllegalStateException("Cannot register the element type converter " + className + " for "
-                    + language.getID() + " (did the platform build change?)", e);
-        }
-    }
-
-    /**
-     * Resets the registrar state. Used for testing.
-     */
-    public static synchronized void reset() {
-        registeredLanguages.clear();
-        formattingServiceRegistered = false;
     }
 }

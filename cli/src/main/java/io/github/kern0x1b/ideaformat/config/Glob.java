@@ -1,6 +1,7 @@
 package io.github.kern0x1b.ideaformat.config;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.regex.Pattern;
 
@@ -16,7 +17,7 @@ import java.util.regex.Pattern;
  * <p>Syntax (the EditorConfig specification): {@code *} any run of characters except {@code /}, {@code **} any run of
  * characters, {@code ?} one character except {@code /}, {@code [seq]} and {@code [!seq]} a character class,
  * {@code {a,b}} a choice, {@code {n1..n2}} an integer range, {@code \} escapes the next character. A glob without a
- * slash matches at any depth; a leading slash is dropped. An unmatched {@code [} or {@code {} is literal text.</p>
+ * slash matches at any depth; a leading slash is dropped. An unmatched <code>[</code> or <code>{</code> is literal text.</p>
  */
 final class Glob {
 
@@ -30,7 +31,7 @@ final class Glob {
      */
     static final int MAX_PROGRAM_SIZE = 20000;
 
-    private enum Op { CHAR, ANY, ANY_BUT_SLASH, CLASS, SPLIT, JUMP, MATCH }
+    private enum Op {CHAR, ANY, ANY_BUT_SLASH, CLASS, SPLIT, JUMP, MATCH}
 
     /** One instruction; {@code first} and {@code second} are jump targets, or the character of {@code CHAR}. */
     private static final class Instruction {
@@ -140,7 +141,7 @@ final class Glob {
         }
 
         void clear() {
-            java.util.Arrays.fill(present, false);
+            Arrays.fill(present, false);
             size = 0;
         }
 
@@ -318,7 +319,7 @@ final class Glob {
     }
 
     /**
-     * The index of the {@code }} closing the {@code {} at {@code open}, or -1 if it is unmatched. An escaped
+     * The index of the <code>}</code> closing the <code>{</code> at {@code open}, or -1 if it is unmatched. An escaped
      * character and a character class are literal text, as in {@link #splitAlternatives}.
      */
     private static int matchingBrace(String glob, int open, int limit) {
@@ -357,11 +358,11 @@ final class Glob {
             } else if (c == '}') {
                 depth--;
             } else if (c == ',' && depth == 0) {
-                alternatives.add(new int[] {start, j});
+                alternatives.add(new int[]{start, j});
                 start = j + 1;
             }
         }
-        alternatives.add(new int[] {start, close});
+        alternatives.add(new int[]{start, close});
         return alternatives;
     }
 }
